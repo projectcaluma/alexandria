@@ -29,3 +29,15 @@ class SignatureFactory(BaseFactory):
     class Meta:
         model = models.Signature
         skip_postgeneration_save = True
+
+
+class DeepSignServiceAccountFactory(BaseFactory):
+    group = "admin"
+    account_id = Faker("uuid4")
+    username = Faker("user_name")
+    password = Faker("password")
+    connected_at = LazyFunction(timezone.now)
+
+    class Meta:
+        model = models.DeepSignServiceAccount
+        django_get_or_create = ("group",)

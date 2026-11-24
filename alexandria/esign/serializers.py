@@ -8,6 +8,7 @@ from alexandria.core.serializers import BaseSerializer
 from alexandria.core.utils import get_user_and_group_from_request
 
 from . import api, models
+from .backends.deepsign_hash_sign import build_connection_url
 from .permissions import has_document_permission
 from .visibilities import visible_files
 
@@ -144,3 +145,46 @@ class SignatureSerializer(CurrentMixin, BaseSerializer):
             "is_current",
         )
         read_only_fields = fields
+
+
+class DeepSignServiceAccountSerializer(BaseSerializer):
+    connection_url = serializers.SerializerMethodField()
+
+    def get_connection_url(self, account):
+        """Only returned to the user starting the connection.
+
+        The URL contains the state token which authenticates the callback,
+        anyone knowing it could replace the credentials of the group.
+        """
+        view = self.context.get("view")
+        if getattr(view, "action", None) != "create":
+            return None
+        return build_connection_url(account)
+
+    def create(self, validated_data):
+        """Start (or restart) the connection for the group of the user.
+
+        A new state token invalidates connection URLs handed out before.
+        """
+        _user, group = get_user_and_group_from_request(self.context.get("request"))
+        account, _created = models.DeepSignServiceAccount.objects.update_or_create(
+            group=group,
+            defaults={
+                "state_token": models.make_state_token(),
+                "modified_by_user": validated_data["modified_by_user"],
+                "modified_by_group": validated_data["modified_by_group"],
+            },
+            create_defaults={**validated_data, "group": group},
+        )
+        return account
+
+    class Meta:
+        model = models.DeepSignServiceAccount
+        # Same as the URL, the default would be "deep-sign-service-accounts"
+        resource_name = "deepsign-service-accounts"
+        fields = BaseSerializer.Meta.fields + (
+            "group",
+            "connected_at",
+            "connection_url",
+        )
+        read_only_fields = ("group", "connected_at")

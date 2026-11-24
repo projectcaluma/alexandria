@@ -1,5 +1,11 @@
 import pytest
+from cryptography.fernet import Fernet
 from django.core.files.base import ContentFile
+
+
+@pytest.fixture(autouse=True)
+def esign_encryption_key(settings):
+    settings.ALEXANDRIA_ESIGN_ENCRYPTION_KEY = Fernet.generate_key().decode()
 
 
 @pytest.fixture
