@@ -5,6 +5,7 @@ from django.core.exceptions import ImproperlyConfigured
 from pyhanko.pdf_utils.reader import PdfFileReader
 
 from alexandria.esign.backends.local import LocalBackend
+from alexandria.esign.dev import example_stamp_data
 from alexandria.esign.models import Signature, SignatureRequest
 
 
@@ -52,13 +53,14 @@ def test_fetch_final_state(pdf_file, signature_request_factory):
 
 
 @pytest.mark.django_db
-def test_stamp(pdf_file, signature_request_factory):
+@pytest.mark.parametrize("visible", [True, False])
+def test_stamp(pdf_file, signature_request_factory, visible):
+    data = example_stamp_data(pdf_file, "admin", "admin") if visible else {}
     signature_request = signature_request_factory(
         file=pdf_file, kind=SignatureRequest.Kind.STAMP
     )
 
-    # The visible stamp is ignored
-    LocalBackend().stamp(signature_request, data={"text": "Stamp"})
+    LocalBackend().stamp(signature_request, data=data)
 
     assert signature_request.status == SignatureRequest.Status.DONE
     assert signature_request.signature_type == SignatureRequest.Type.TIMESTAMP
@@ -66,4 +68,4 @@ def test_stamp(pdf_file, signature_request_factory):
     assert result.kind == Signature.Kind.STAMP
     stamp = PdfFileReader(BytesIO(result.file.content.read())).embedded_signatures[-1]
     assert stamp.sig_object_type == "/DocTimeStamp"
-    assert not any(float(v) for v in stamp.sig_field["/Rect"])
+    assert any(float(v) for v in stamp.sig_field["/Rect"]) is visible

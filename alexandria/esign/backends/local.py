@@ -7,7 +7,6 @@ first poll, without confirmation. Only allowed with `DEBUG`.
 
 import datetime
 from functools import cache
-from io import BytesIO
 
 from asgiref.sync import async_to_sync
 from asn1crypto import keys, x509
@@ -18,21 +17,19 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.utils import timezone
-from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
-from pyhanko.pdf_utils.reader import PdfFileReader
-from pyhanko.sign import signers
-from pyhanko.sign.fields import SigSeedSubFilter
 from pyhanko.sign.signers.pdf_cms import SimpleSigner
 from pyhanko.sign.timestamps.dummy_client import DummyTimeStamper
 from pyhanko_certvalidator.registry import SimpleCertificateStore
 
-from alexandria.esign import pdf
+from alexandria.esign import pdf_hash_sign
 from alexandria.esign.api import store_signed_file
 from alexandria.esign.models import SignatureRequest
 
 from .base import SignatureBackend
 
-DIGEST_ALGORITHM = "sha256"
+# Space reserved in the PDF for the signature, the local signature contains
+# no revocation info
+BYTES_RESERVED = 16384
 
 
 @cache
@@ -88,22 +85,39 @@ class LocalBackend(SignatureBackend):
 
     def request_signature(self, signature_request):
         signature_request.signature_type = SignatureRequest.Type.ADVANCED
+        with signature_request.file.content.open() as content:
+            prepared = pdf_hash_sign.prepare(
+                content.read(), bytes_reserved=BYTES_RESERVED
+            )
+
         signature_request.status = SignatureRequest.Status.REQUESTED
+        signature_request.provider_data = {
+            "digest": pdf_hash_sign.serialize_digest(prepared.digest)
+        }
+        signature_request.prepared_content = prepared.content
         signature_request.timeout = timezone.now() + datetime.timedelta(minutes=2)
 
     def poll_signature(self, signature_request):
         # Confirmed right away
-        writer = self._writer(signature_request.file)
-        output = async_to_sync(signers.async_sign_pdf)(
-            writer,
-            signers.PdfSignatureMetadata(
-                field_name=pdf.new_field_name(writer.prev),
-                md_algorithm=DIGEST_ALGORITHM,
-                subfilter=SigSeedSubFilter.PADES,
-            ),
-            signer=_signer(),
+        digest = pdf_hash_sign.deserialize_digest(
+            signature_request.provider_data["digest"]
         )
-        self._store(signature_request, output.getvalue())
+        signature = async_to_sync(_signer().async_sign)(
+            data_digest=digest.document_digest,
+            digest_algorithm=pdf_hash_sign.DIGEST_ALGORITHM,
+            use_pades=True,
+        ).dump()
+        store_signed_file(
+            signature_request.file,
+            content=pdf_hash_sign.finish(
+                signature_request.prepared_content, digest, signature
+            ),
+            signature=signature,
+            signature_type=signature_request.signature_type,
+            user=signature_request.created_by_user,
+            group=signature_request.created_by_group,
+            signature_request=signature_request,
+        )
 
     def fetch_final_state(self, signature_request):
         # Confirmed on the first poll, an expired request was never polled
@@ -111,7 +125,7 @@ class LocalBackend(SignatureBackend):
         signature_request.prepared_content = None
 
     def stamp(self, signature_request, data):
-        """Add an invisible document timestamp, `data` is ignored."""
+        """Timestamp locally, with the visible stamp if `data` contains one."""
         signature_request.signature_type = SignatureRequest.Type.TIMESTAMP
         signer = _signer()
         timestamper = DummyTimeStamper(
@@ -119,23 +133,37 @@ class LocalBackend(SignatureBackend):
             tsa_key=signer.signing_key,
             certs_to_embed=SimpleCertificateStore.from_certs([signer.signing_cert]),
         )
-        writer = self._writer(signature_request.file)
-        stamper = signers.PdfTimeStamper(
-            timestamper=timestamper, field_name=pdf.new_field_name(writer.prev)
-        )
-        output = async_to_sync(stamper.async_timestamp_pdf)(writer, DIGEST_ALGORITHM)
-        self._store(signature_request, output.getvalue())
+        tokens = []
 
-    def _writer(self, file):
+        def request_token(digest: bytes) -> bytes:
+            tokens.append(
+                async_to_sync(timestamper.async_timestamp)(
+                    digest, pdf_hash_sign.DIGEST_ALGORITHM
+                ).dump()
+            )
+            return tokens[-1]
+
+        appearance = None
+        if data.get("image") or data.get("text"):
+            appearance = pdf_hash_sign.StampAppearance(
+                box=pdf_hash_sign.DEFAULT_STAMP_BOX,
+                image=data.get("image"),
+                text=data.get("text"),
+            )
+
+        file = signature_request.file
         with file.content.open() as content:
-            return IncrementalPdfFileWriter(BytesIO(content.read()))
+            stamped = pdf_hash_sign.timestamp(
+                content.read(),
+                bytes_reserved=BYTES_RESERVED,
+                request_token=request_token,
+                appearance=appearance,
+            )
 
-    def _store(self, signature_request, content):
-        signature = PdfFileReader(BytesIO(content)).embedded_signatures[-1]
         store_signed_file(
-            signature_request.file,
-            content=content,
-            signature=signature.pkcs7_content,
+            file,
+            content=stamped,
+            signature=tokens[-1],
             signature_type=signature_request.signature_type,
             user=signature_request.created_by_user,
             group=signature_request.created_by_group,

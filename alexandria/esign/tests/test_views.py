@@ -304,13 +304,16 @@ def test_filter_signature_requests_by_document(
 
 
 @pytest.mark.django_db
-def test_signing_requires_authentication(client, settings):
+@pytest.mark.parametrize(
+    "url_name", ["signaturerequest-list", "deepsignserviceaccount-list"]
+)
+def test_signing_requires_authentication(client, settings, url_name):
     # Anonymous write is enabled in development, signing needs a user anyway
     settings.REST_FRAMEWORK = {
         **settings.REST_FRAMEWORK,
         "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.AllowAny"],
     }
 
-    response = client.post(reverse("signaturerequest-list"), {})
+    response = client.post(reverse(url_name), {})
 
     assert response.status_code in (401, 403)
