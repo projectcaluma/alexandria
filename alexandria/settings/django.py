@@ -20,6 +20,7 @@ INSTALLED_APPS = [
     "django.contrib.contenttypes",
     "django.contrib.auth",
     "alexandria.core.apps.DefaultConfig",
+    "alexandria.esign.apps.DefaultConfig",
     "generic_permissions.apps.GenericPermissionsConfig",
     "manabi_migrations",
 ]
@@ -185,3 +186,14 @@ CELERY_TASK_ACKS_LATE = env.bool(
 )
 CELERY_TASK_SOFT_TIME_LIMIT = env.int("CELERY_TASK_SOFT_TIME_LIMIT", default=60)
 CELERY_TASK_ROUTES = env.json("CELERY_TASK_ROUTES", default={})
+# Periodic tasks when running Alexandria standalone (`celery beat`). Hosts
+# embedding Alexandria add them to their own beat schedule.
+CELERY_BEAT_SCHEDULE = {
+    "esign-cleanup-expired-signature-requests": {
+        "task": "alexandria.esign.tasks.cleanup_expired_signature_requests",
+        # Short in development to test it easily
+        "schedule": env.int(
+            "ALEXANDRIA_ESIGN_CLEANUP_INTERVAL_SECONDS", default=default(60, 600)
+        ),
+    },
+}
