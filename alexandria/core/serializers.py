@@ -6,6 +6,7 @@ from django.conf import settings
 from django.db.transaction import atomic
 from django.template.defaultfilters import slugify
 from django.utils import translation
+from django.utils.translation import gettext as _
 from generic_permissions.validation import ValidatorMixin
 from generic_permissions.visibilities import (
     VisibilityResourceRelatedField,
@@ -15,7 +16,7 @@ from rest_framework_json_api import serializers
 from rest_framework_json_api.relations import SerializerMethodResourceRelatedField
 from rest_framework_json_api.views import Serializer
 
-from alexandria.core.utils import get_user_and_group_from_request
+from alexandria.core.utils import esign_installed, get_user_and_group_from_request
 
 from . import models
 
@@ -259,6 +260,9 @@ class DocumentSerializer(BaseSerializer):
         queryset=models.File.objects.all(), required=False, many=True
     )
     content = serializers.FileField(write_only=True, required=True)
+    can_sign = serializers.SerializerMethodField()
+    is_signed = serializers.SerializerMethodField()
+    is_stamped = serializers.SerializerMethodField()
 
     included_serializers = {
         "category": CategorySerializer,
@@ -266,6 +270,51 @@ class DocumentSerializer(BaseSerializer):
         "marks": MarkSerializer,
         "files": FileSerializer,
     }
+
+    # Signatures of the optional `alexandria.esign` app, always false without it
+
+    def get_can_sign(self, document):
+        """Whether the user can sign the latest original file."""
+        if not esign_installed():
+            return False
+        from alexandria.esign.api import can_sign
+
+        # Cached so the group check only runs once for a list
+        cache = self.context.setdefault("esign_enabled_groups", {})
+        return can_sign(document, self.context.get("request"), cache)
+
+    def _current_signature_kinds(self, document):
+        if not esign_installed():
+            return set()
+        from alexandria.esign.api import current_signatures
+
+        return {s.kind for s in current_signatures(document)}
+
+    def get_is_signed(self, document):
+        """Whether the latest file contains a signature created here."""
+        return "signature" in self._current_signature_kinds(document)
+
+    def get_is_stamped(self, document):
+        """Whether the latest file contains a stamp created here."""
+        return "stamp" in self._current_signature_kinds(document)
+
+    def validate(self, *args, **kwargs):
+        data = super().validate(*args, **kwargs)
+
+        # Marks can be limited to categories, also checked when moving
+        if "marks" in data or "category" in data:
+            category = data.get("category", getattr(self.instance, "category", None))
+            marks = data.get(
+                "marks", self.instance.marks.all() if self.instance else []
+            )
+            for mark in marks:
+                if not mark.allows_category(category):
+                    raise serializers.ValidationError(
+                        _('The mark "%(mark)s" is not allowed in "%(category)s".')
+                        % {"mark": mark.name, "category": category and category.name}
+                    )
+
+        return data
 
     @atomic
     def create(self, validated_data):
@@ -316,6 +365,9 @@ class DocumentSerializer(BaseSerializer):
             "tags",
             "marks",
             "content",
+            "can_sign",
+            "is_signed",
+            "is_stamped",
         )
         extra_kwargs = {"content": {"write_only": True}}
 

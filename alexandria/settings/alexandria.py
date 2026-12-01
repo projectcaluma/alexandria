@@ -68,7 +68,14 @@ ALEXANDRIA_GET_USER_AND_GROUP_FUNCTION = env.str(
 # Extensions
 ALEXANDRIA_VISIBILITY_CLASSES = env.list(
     "ALEXANDRIA_VISIBILITY_CLASSES",
-    default=default(["generic_permissions.visibilities.Any"], []),
+    default=default(
+        [
+            "generic_permissions.visibilities.Any",
+            "alexandria.esign.visibilities.OwnSignatureRequestsVisibility",
+            "alexandria.esign.visibilities.SignatureFileVisibility",
+        ],
+        [],
+    ),
 )
 ALEXANDRIA_PERMISSION_CLASSES = env.list(
     "ALEXANDRIA_PERMISSION_CLASSES",
@@ -268,3 +275,11 @@ SAFE_FOR_INLINE_DISPOSITION = env.list(
 
 # Tika
 TIKA_SERVER_URL = env.str("TIKA_SERVER_URL", default="http://tika:9998")
+
+# Electronic signatures
+# Signature provider, signing is disabled without one. Development default:
+# local provider with a self-signed certificate
+ALEXANDRIA_ESIGN_BACKEND = env.str(
+    "ALEXANDRIA_ESIGN_BACKEND",
+    default=default("alexandria.esign.backends.local.LocalBackend", None),
+)
