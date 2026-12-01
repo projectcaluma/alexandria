@@ -66,11 +66,16 @@ def test_signatures_visible_with_file(admin_client, signature_factory, hidden_fi
 
 
 @pytest.mark.django_db
-def test_signature_of_other_user_without_request(
-    admin_client, signature_factory, signature_request_factory
+@pytest.mark.parametrize(
+    "created_by_user,own", [("admin", True), ("someone-else", False)]
+)
+def test_signature_relationships(
+    admin_client, signature_factory, signature_request_factory, created_by_user, own
 ):
-    other_request = signature_request_factory(created_by_user="someone-else")
-    signature = signature_factory(signature_request=other_request)
+    signature_request = signature_request_factory(
+        created_by_user=created_by_user, created_by_group="admin"
+    )
+    signature = signature_factory(signature_request=signature_request)
 
     response = admin_client.get(
         reverse("signature-detail", args=[signature.pk]),
@@ -79,8 +84,18 @@ def test_signature_of_other_user_without_request(
 
     assert response.status_code == HTTP_200_OK
     data = response.json()
-    assert data["data"]["relationships"]["signature-request"]["data"] is None
-    assert data.get("included", []) == []
+    relationships = data["data"]["relationships"]
+    # The frontend shows the signature at the version it created
+    assert relationships["file"]["data"]["id"] == str(signature.file.pk)
+    # Only the own request is visible
+    if own:
+        assert relationships["signature-request"]["data"]["id"] == str(
+            signature_request.pk
+        )
+        assert [i["id"] for i in data["included"]] == [str(signature_request.pk)]
+    else:
+        assert relationships["signature-request"]["data"] is None
+        assert data.get("included", []) == []
 
 
 @pytest.mark.django_db

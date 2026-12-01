@@ -138,8 +138,13 @@ class SignatureRequestSerializer(CurrentMixin, BaseSerializer):
 class SignatureSerializer(CurrentMixin, BaseSerializer):
     """Signatures and stamps, created by the backend, never changed."""
 
-    file = VisibilityResourceRelatedField(read_only=True)
-    signature_request = VisibilityResourceRelatedField(read_only=True)
+    # With an explicit queryset: for `read_only=True`, generic_permissions
+    # filters the queryset of the parent model (`Signature`) instead of the
+    # related one and always returns null. The view is read only anyway.
+    file = VisibilityResourceRelatedField(queryset=File.objects.all())
+    signature_request = VisibilityResourceRelatedField(
+        queryset=models.SignatureRequest.objects.all()
+    )
     is_current = serializers.SerializerMethodField()
 
     included_serializers = {
