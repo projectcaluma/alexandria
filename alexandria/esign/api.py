@@ -288,6 +288,10 @@ def poll_signature_request(
     Finishes the signature once the provider returns it. Returns the updated
     request. Without backend (signing disabled afterwards) the state is kept,
     so a running request continues once the backend is back.
+
+    If the provider is not available (`SignatureProviderError`), the state is
+    kept for the next poll. Any other error ends the request as `failed`,
+    polling again would fail the same way.
     """
     backend = get_backend()
     if not signature_request.is_active or backend is None:
@@ -315,7 +319,16 @@ def poll_signature_request(
             end_expired_request(locked)
             return locked
         else:
-            backend.poll_signature(locked)
+            try:
+                # Savepoint, so a failed poll leaves no partial changes
+                with transaction.atomic():
+                    backend.poll_signature(locked)
+            except SignatureProviderError:
+                raise
+            except Exception:
+                log.exception("Polling signature request %s failed", locked.pk)
+                locked.status = models.SignatureRequest.Status.FAILED
+                locked.prepared_content = None
         locked.save()
         return locked
 

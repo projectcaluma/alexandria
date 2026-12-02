@@ -5,7 +5,9 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from alexandria.esign import api
+from alexandria.esign.backends.base import SignatureProviderError
 from alexandria.esign.models import Signature, SignatureRequest
+from alexandria.esign.tests.backends import FakeBackend
 
 
 @pytest.mark.django_db
@@ -83,6 +85,49 @@ def test_poll_finished_in_the_meantime(signature_request_factory):
     result = api.poll_signature_request(signature_request)
 
     assert result is signature_request
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "error,expected_status",
+    [
+        # Not available right now, the next poll retries
+        (SignatureProviderError(), SignatureRequest.Status.REQUESTED),
+        # Polling again would fail the same way
+        (ValueError(), SignatureRequest.Status.FAILED),
+    ],
+)
+def test_poll_error(mocker, signature_request_factory, error, expected_status):
+    signature_request = signature_request_factory(
+        status=SignatureRequest.Status.REQUESTED, prepared_content=b"%PDF"
+    )
+
+    def poll(request):
+        # Partial changes of the failed poll are rolled back
+        Signature.objects.create(
+            file=request.file,
+            signature_request=request,
+            signature_type=Signature.Type.QUALIFIED,
+            signed_at=timezone.now(),
+            signature_hash="hash",
+        )
+        raise error
+
+    mocker.patch.object(FakeBackend, "poll_signature", side_effect=poll)
+
+    if isinstance(error, SignatureProviderError):
+        with pytest.raises(SignatureProviderError):
+            api.poll_signature_request(signature_request)
+    else:
+        api.poll_signature_request(signature_request)
+
+    signature_request.refresh_from_db()
+    assert signature_request.status == expected_status
+    assert not Signature.objects.exists()
+    # Kept while it may still finish
+    assert (signature_request.prepared_content is None) == (
+        expected_status == SignatureRequest.Status.FAILED
+    )
 
 
 @pytest.mark.django_db
