@@ -67,7 +67,7 @@ services:
     command: /garage server --single-node --default-bucket
 
   tika:
-    image: apache/tika:4.1.0-1-full@sha256:ab9cc988828c594d32d6409e1850d1c8d83152ea793ef5fe0e7862ac0f9e5891
+    image: apache/tika:4.2.0-2-full@sha256:12a6b0332f1c047dc80489f336ca39fb2332e1810e75cc84e7b07a9b502c1cb0
     ports:
       - "9998:9998"
 
