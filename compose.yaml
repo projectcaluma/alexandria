@@ -46,7 +46,7 @@ services:
       - DOCXTEMPLATE_JINJA_EXTENSIONS=
 
   gotenberg:
-    image: gotenberg/gotenberg:8.37.0-libreoffice@sha256:c85f019d6ae4927714507254331cc0ed72da7b619ee798e3a45de01f54372c12
+    image: gotenberg/gotenberg:9.10.2-libreoffice@sha256:4e262b3ba32cc99dd95455a2ee7e11d2a9b5f8e562e3f9cf8550a16c814e5421
     environment:
       - CHROMIUM_DISABLE_ROUTES=true
       - PDFENGINES_DISABLE_ROUTES=true
