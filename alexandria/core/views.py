@@ -127,7 +127,7 @@ class DocumentViewSet(PermissionViewMixin, VisibilityViewMixin, ModelViewSet):
         prefetch = ["marks", "tags", "files"]
         if esign_installed():
             # Current signatures (esign `can_sign`, `is_signed`)
-            prefetch.append("files__signatures")
+            prefetch.append("files__contained_signatures")
         return {
             "__all__": prefetch,
             "files": ["files__renderings", "files__original"],
@@ -248,7 +248,7 @@ class FileViewSet(
         document = ["document__marks", "document__tags", "document__files"]
         if esign_installed():
             # Current signatures (esign `can_sign`, `is_signed`)
-            document.append("document__files__signatures")
+            document.append("document__files__contained_signatures")
         return {"__all__": ["renderings"], "document": document}
 
     def get_serializer_context(self):

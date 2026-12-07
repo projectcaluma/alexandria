@@ -2,7 +2,6 @@ from django.utils.translation import gettext as _
 from generic_permissions.visibilities import VisibilityResourceRelatedField
 from rest_framework.exceptions import PermissionDenied
 from rest_framework_json_api import serializers
-from rest_framework_json_api.relations import SerializerMethodResourceRelatedField
 
 from alexandria.core.models import File
 from alexandria.core.serializers import BaseSerializer
@@ -16,17 +15,17 @@ from .visibilities import visible_files
 class CurrentMixin:
     """`is_current` of signatures and signature requests."""
 
-    def _is_current_file(self, file):
-        """Whether `file` is still part of the latest version.
+    def _current_signature_ids(self, document):
+        """Ids of the signatures contained in the latest file.
 
-        False once the document got a new version unrelated to signatures,
-        see `api.current_files`.
+        Empty once the document got a new version unrelated to signatures,
+        see `api.current_signatures`.
         """
         # Shared by all records of a list response
-        cache = self.context.setdefault("esign_current_files", {})
-        if file.document_id not in cache:
-            cache[file.document_id] = {f.pk for f in api.current_files(file.document)}
-        return file.pk in cache[file.document_id]
+        cache = self.context.setdefault("esign_current_signatures", {})
+        if document.pk not in cache:
+            cache[document.pk] = {s.pk for s in api.current_signatures(document)}
+        return cache[document.pk]
 
 
 class SignatureRequestSerializer(CurrentMixin, BaseSerializer):
@@ -37,47 +36,31 @@ class SignatureRequestSerializer(CurrentMixin, BaseSerializer):
     `stamp` permission and whose group is enabled at the backend.
     """
 
-    file = VisibilityResourceRelatedField(queryset=File.objects.all())
+    source_file = VisibilityResourceRelatedField(queryset=File.objects.all())
     kind = serializers.ChoiceField(
         choices=models.SignatureKind.choices,
         default=models.SignatureKind.SIGNATURE,
     )
     is_current = serializers.SerializerMethodField()
-    signer_name = serializers.SerializerMethodField()
-    # `SerializerMethodResourceRelatedField` instead of
-    # `VisibilitySerializerMethodResourceRelatedField`: the latter fails while
-    # no signed file exists yet (before the request is done). The visibility
-    # check isn't needed, the signed file belongs to the same document as `file`.
-    signed_file = SerializerMethodResourceRelatedField(model=File, read_only=True)
 
     included_serializers = {
-        "file": "alexandria.core.serializers.FileSerializer",
-        "signed_file": "alexandria.core.serializers.FileSerializer",
+        "source_file": "alexandria.core.serializers.FileSerializer",
     }
 
-    def _signature(self, signature_request):
-        return next(iter(signature_request.signatures.all()), None)
-
     def get_is_current(self, signature_request):
-        """Whether the result is still part of the latest file."""
-        return self._is_current_file(signature_request.file)
+        """Whether the request is on, or its result in, the latest file."""
+        document = signature_request.source_file.document
+        if api.latest_original(document) == signature_request.source_file:
+            return True
+        current = self._current_signature_ids(document)
+        return any(s.pk in current for s in signature_request.signatures.all())
 
-    def get_signer_name(self, signature_request):
-        """Name in the signing certificate, may differ from the user."""
-        signature = self._signature(signature_request)
-        return signature.signer_name if signature else None
-
-    def get_signed_file(self, signature_request):
-        """New version created by the signature, unset until done."""
-        signature = self._signature(signature_request)
-        return signature.file if signature else None
-
-    def validate_file(self, file):
+    def validate_source_file(self, source_file):
         request = self.context.get("request")
         # The relation field only applies visibilities when reading
-        if not visible_files(request).filter(pk=file.pk).exists():
+        if not visible_files(request).filter(pk=source_file.pk).exists():
             raise serializers.ValidationError(_("File not found."))
-        return file
+        return source_file
 
     def validate(self, data):
         data = super().validate(data)
@@ -86,7 +69,7 @@ class SignatureRequestSerializer(CurrentMixin, BaseSerializer):
 
         kind = models.SignatureKind(data["kind"])
         if not has_document_permission(
-            request, data["file"].document, kind.permission_action
+            request, data["source_file"].document, kind.permission_action
         ):
             raise PermissionDenied()
         # The backend signs with the account of `created_by_group` for the
@@ -102,7 +85,7 @@ class SignatureRequestSerializer(CurrentMixin, BaseSerializer):
         user and group was returned instead.
         """
         signature_request, self.created = api.start_signature_request(
-            validated_data["file"],
+            validated_data["source_file"],
             validated_data["kind"],
             user=validated_data["created_by_user"],
             group=validated_data["created_by_group"],
@@ -112,7 +95,7 @@ class SignatureRequestSerializer(CurrentMixin, BaseSerializer):
     class Meta:
         model = models.SignatureRequest
         fields = BaseSerializer.Meta.fields + (
-            "file",
+            "source_file",
             "kind",
             "signature_type",
             "status",
@@ -120,8 +103,6 @@ class SignatureRequestSerializer(CurrentMixin, BaseSerializer):
             "action_url",
             "provider_status",
             "is_current",
-            "signer_name",
-            "signed_file",
         )
         read_only_fields = (
             "signature_type",
@@ -138,28 +119,22 @@ class SignatureRequestSerializer(CurrentMixin, BaseSerializer):
 class SignatureSerializer(CurrentMixin, BaseSerializer):
     """Signatures and stamps, created by the backend, never changed."""
 
-    # With an explicit queryset: for `read_only=True`, generic_permissions
-    # filters the queryset of the parent model (`Signature`) instead of the
-    # related one and always returns null. The view is read only anyway.
-    file = VisibilityResourceRelatedField(queryset=File.objects.all())
-    signature_request = VisibilityResourceRelatedField(
-        queryset=models.SignatureRequest.objects.all()
-    )
     is_current = serializers.SerializerMethodField()
 
     included_serializers = {
-        "file": "alexandria.core.serializers.FileSerializer",
+        "signed_file": "alexandria.core.serializers.FileSerializer",
         "signature_request": SignatureRequestSerializer,
     }
 
     def get_is_current(self, signature):
-        """Whether the signature is still part of the latest file."""
-        return self._is_current_file(signature.file)
+        """Whether the signature is still contained in the latest file."""
+        current = self._current_signature_ids(signature.signed_file.document)
+        return signature.pk in current
 
     class Meta:
         model = models.Signature
         fields = BaseSerializer.Meta.fields + (
-            "file",
+            "signed_file",
             "signature_request",
             "kind",
             "signature_type",

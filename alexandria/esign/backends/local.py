@@ -1,8 +1,10 @@
-"""Local signature provider for development.
+"""Local signature provider for development and the tests.
 
 Signs and timestamps with a self-signed certificate created at runtime, so
 validators report the signatures as untrusted. A signature completes on the
 first poll, without confirmation. Only allowed with `DEBUG`.
+
+The tests use `sign_pdf` and `timestamp_pdf` as stand-in for a provider.
 """
 
 import datetime
@@ -32,15 +34,19 @@ from alexandria.esign.models import SignatureRequest
 
 from .base import SignatureBackend
 
+SIGNER_NAME = "Alexandria Development"
 DIGEST_ALGORITHM = "sha256"
 
 
 @cache
-def _signer() -> SimpleSigner:
-    """Return a signer with a self-signed certificate, one per process."""
+def signer() -> SimpleSigner:
+    """Return a signer with a self-signed certificate.
+
+    Cached, one per process: generating the key is slow.
+    """
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     name = crypto_x509.Name(
-        [crypto_x509.NameAttribute(NameOID.COMMON_NAME, "Alexandria Development")]
+        [crypto_x509.NameAttribute(NameOID.COMMON_NAME, SIGNER_NAME)]
     )
     now = datetime.datetime.now(datetime.UTC)
     cert = (
@@ -72,6 +78,36 @@ def _signer() -> SimpleSigner:
     )
 
 
+def sign_pdf(content: bytes) -> bytes:
+    """Return the PDF with a PAdES signature of `signer`."""
+    writer = IncrementalPdfFileWriter(BytesIO(content))
+    output = async_to_sync(signers.async_sign_pdf)(
+        writer,
+        signers.PdfSignatureMetadata(
+            field_name=pdf.new_field_name(writer.prev),
+            md_algorithm=DIGEST_ALGORITHM,
+            subfilter=SigSeedSubFilter.PADES,
+        ),
+        signer=signer(),
+    )
+    return output.getvalue()
+
+
+def timestamp_pdf(content: bytes) -> bytes:
+    """Return the PDF with an invisible document timestamp of `signer`."""
+    timestamper = DummyTimeStamper(
+        tsa_cert=signer().signing_cert,
+        tsa_key=signer().signing_key,
+        certs_to_embed=SimpleCertificateStore.from_certs([signer().signing_cert]),
+    )
+    writer = IncrementalPdfFileWriter(BytesIO(content))
+    stamper = signers.PdfTimeStamper(
+        timestamper=timestamper, field_name=pdf.new_field_name(writer.prev)
+    )
+    output = async_to_sync(stamper.async_timestamp_pdf)(writer, DIGEST_ALGORITHM)
+    return output.getvalue()
+
+
 class LocalBackend(SignatureBackend):
     """Development provider, enabled for every group."""
 
@@ -93,17 +129,7 @@ class LocalBackend(SignatureBackend):
 
     def poll_signature(self, signature_request):
         # Confirmed right away
-        writer = self._writer(signature_request.file)
-        output = async_to_sync(signers.async_sign_pdf)(
-            writer,
-            signers.PdfSignatureMetadata(
-                field_name=pdf.new_field_name(writer.prev),
-                md_algorithm=DIGEST_ALGORITHM,
-                subfilter=SigSeedSubFilter.PADES,
-            ),
-            signer=_signer(),
-        )
-        self._store(signature_request, output.getvalue())
+        self._store(signature_request, sign_pdf(self._content(signature_request)))
 
     def fetch_final_state(self, signature_request):
         # Confirmed on the first poll, an expired request was never polled
@@ -113,27 +139,16 @@ class LocalBackend(SignatureBackend):
     def stamp(self, signature_request, data):
         """Add an invisible document timestamp, `data` is ignored."""
         signature_request.signature_type = SignatureRequest.Type.TIMESTAMP
-        signer = _signer()
-        timestamper = DummyTimeStamper(
-            tsa_cert=signer.signing_cert,
-            tsa_key=signer.signing_key,
-            certs_to_embed=SimpleCertificateStore.from_certs([signer.signing_cert]),
-        )
-        writer = self._writer(signature_request.file)
-        stamper = signers.PdfTimeStamper(
-            timestamper=timestamper, field_name=pdf.new_field_name(writer.prev)
-        )
-        output = async_to_sync(stamper.async_timestamp_pdf)(writer, DIGEST_ALGORITHM)
-        self._store(signature_request, output.getvalue())
+        self._store(signature_request, timestamp_pdf(self._content(signature_request)))
 
-    def _writer(self, file):
-        with file.content.open() as content:
-            return IncrementalPdfFileWriter(BytesIO(content.read()))
+    def _content(self, signature_request):
+        with signature_request.source_file.content.open() as content:
+            return content.read()
 
     def _store(self, signature_request, content):
         signature = PdfFileReader(BytesIO(content)).embedded_signatures[-1]
         store_signed_file(
-            signature_request.file,
+            signature_request.source_file,
             content=content,
             signature=signature.pkcs7_content,
             signature_type=signature_request.signature_type,

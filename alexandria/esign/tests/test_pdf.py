@@ -1,7 +1,7 @@
 import pytest
 
 from alexandria.esign import pdf
-from alexandria.esign.tests.helpers import sign_pdf, timestamp_pdf
+from alexandria.esign.backends.local import SIGNER_NAME, sign_pdf, timestamp_pdf
 
 
 @pytest.mark.parametrize("add_signature", [sign_pdf, timestamp_pdf])
@@ -11,5 +11,5 @@ def test_last_signature(pdf_content, add_signature):
 
     embedded = pdf.last_signature(content)
 
-    assert embedded.signer_name == "Winston Smith"
+    assert embedded.signer_name == SIGNER_NAME
     assert embedded.signed_at is not None

@@ -58,7 +58,7 @@ def test_only_own_signature_requests(
 @pytest.mark.django_db
 def test_signatures_visible_with_file(admin_client, signature_factory, hidden_file):
     visible = signature_factory()
-    signature_factory(file=hidden_file)
+    signature_factory(signed_file=hidden_file)
 
     response = admin_client.get(reverse("signature-list"))
 
@@ -86,7 +86,7 @@ def test_signature_relationships(
     data = response.json()
     relationships = data["data"]["relationships"]
     # The frontend shows the signature at the version it created
-    assert relationships["file"]["data"]["id"] == str(signature.file.pk)
+    assert relationships["signed-file"]["data"]["id"] == str(signature.signed_file.pk)
     # Only the own request is visible
     if own:
         assert relationships["signature-request"]["data"]["id"] == str(

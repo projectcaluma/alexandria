@@ -166,7 +166,7 @@ class Migration(migrations.Migration):
                     ),
                 ),
                 (
-                    "file",
+                    "source_file",
                     models.ForeignKey(
                         help_text="File to be signed",
                         on_delete=django.db.models.deletion.CASCADE,
@@ -268,11 +268,19 @@ class Migration(migrations.Migration):
                     models.CharField(max_length=255, verbose_name="Signature hash"),
                 ),
                 (
-                    "file",
+                    "signed_file",
                     models.ForeignKey(
-                        help_text="File containing the signature",
+                        help_text="New file version containing the signature",
                         on_delete=django.db.models.deletion.CASCADE,
-                        related_name="signatures",
+                        related_name="created_signatures",
+                        to="alexandria_core.file",
+                    ),
+                ),
+                (
+                    "containing_files",
+                    models.ManyToManyField(
+                        help_text="Files containing this signature",
+                        related_name="contained_signatures",
                         to="alexandria_core.file",
                     ),
                 ),
@@ -297,7 +305,7 @@ class Migration(migrations.Migration):
             model_name="signaturerequest",
             constraint=models.UniqueConstraint(
                 condition=models.Q(("status__in", ("open", "requested"))),
-                fields=("file",),
+                fields=("source_file",),
                 name="unique_active_signature_request_per_file",
                 violation_error_message="A signature process for this file is already in progress.",
             ),

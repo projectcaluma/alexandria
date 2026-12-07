@@ -16,7 +16,7 @@ def test_documents_without_esign(
 ):
     file = file_factory(mime_type="application/pdf")
     # Not shown without the app
-    signature_factory(file=file)
+    signature_factory(signed_file=file)
 
     detail = admin_client.get(reverse("document-detail", args=[file.document.pk]))
     files = admin_client.get(reverse("file-list"), {"include": "document"})

@@ -24,7 +24,7 @@ def test_requires_debug(settings):
 @pytest.mark.django_db
 def test_sign(pdf_file, signature_request_factory):
     signature_request = signature_request_factory(
-        file=pdf_file, created_by_user="admin", created_by_group="admin"
+        source_file=pdf_file, created_by_user="admin", created_by_group="admin"
     )
     backend = LocalBackend()
 
@@ -41,7 +41,7 @@ def test_sign(pdf_file, signature_request_factory):
 
 @pytest.mark.django_db
 def test_fetch_final_state(pdf_file, signature_request_factory):
-    signature_request = signature_request_factory(file=pdf_file)
+    signature_request = signature_request_factory(source_file=pdf_file)
     backend = LocalBackend()
     backend.request_signature(signature_request)
 
@@ -54,7 +54,7 @@ def test_fetch_final_state(pdf_file, signature_request_factory):
 @pytest.mark.django_db
 def test_stamp(pdf_file, signature_request_factory):
     signature_request = signature_request_factory(
-        file=pdf_file, kind=SignatureRequest.Kind.STAMP
+        source_file=pdf_file, kind=SignatureRequest.Kind.STAMP
     )
 
     # The visible stamp is ignored
@@ -64,6 +64,8 @@ def test_stamp(pdf_file, signature_request_factory):
     assert signature_request.signature_type == SignatureRequest.Type.TIMESTAMP
     result = signature_request.signatures.get()
     assert result.kind == Signature.Kind.STAMP
-    stamp = PdfFileReader(BytesIO(result.file.content.read())).embedded_signatures[-1]
+    stamp = PdfFileReader(
+        BytesIO(result.signed_file.content.read())
+    ).embedded_signatures[-1]
     assert stamp.sig_object_type == "/DocTimeStamp"
     assert not any(float(v) for v in stamp.sig_field["/Rect"])

@@ -26,7 +26,7 @@ def test_stamp_file_blocked(signature_request_factory):
     running = signature_request_factory(status=SignatureRequest.Status.REQUESTED)
 
     with pytest.raises(api.SignatureInProgressError):
-        api.stamp_file(running.file, user="system", group="admin")
+        api.stamp_file(running.source_file, user="system", group="admin")
 
 
 @pytest.mark.django_db
@@ -105,7 +105,7 @@ def test_poll_error(mocker, signature_request_factory, error, expected_status):
     def poll(request):
         # Partial changes of the failed poll are rolled back
         Signature.objects.create(
-            file=request.file,
+            signed_file=request.source_file,
             signature_request=request,
             signature_type=Signature.Type.QUALIFIED,
             signed_at=timezone.now(),
@@ -137,8 +137,8 @@ def test_queryset_building_blocks(signature_factory, signature_request_factory):
     own = signature_request_factory(created_by_user="host", created_by_group="org")
     signature_request_factory()
 
-    assert list(Signature.objects.for_documents([signature.file.document])) == [
+    assert list(Signature.objects.for_documents([signature.signed_file.document])) == [
         signature
     ]
-    assert list(Signature.objects.for_files([signature.file])) == [signature]
+    assert list(Signature.objects.for_files([signature.signed_file])) == [signature]
     assert list(SignatureRequest.objects.created_by("host", "org")) == [own]

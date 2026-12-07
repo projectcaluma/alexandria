@@ -238,7 +238,18 @@ Setup:
 - `ALEXANDRIA_ESIGN_BACKEND`: Signature provider. Signing is disabled without one, existing signatures are still shown (default: none, in development `alexandria.esign.backends.local.LocalBackend`)
   - `alexandria.esign.backends.local.LocalBackend`: Development only (requires `DEBUG`). Signs and stamps with a self-signed certificate, without confirmation. Validators report these signatures as untrusted. Stamps are invisible document timestamps.
 
-Signing and stamping both start a signature request (`POST /api/v1/signature-requests` with `kind` `signature` or `stamp`). Stamps need no confirmation, the response is already `done` and `signed-file` is the stamped version. Signatures (`/api/v1/signatures`) are only created by the backend and can't be changed. While a request on a document is not finished, no other signature or stamp can be started on it, since finishing creates a new version. A running request of the same user and group is returned instead. From Python (e.g. automated stamping), use the functions in [PYTHON_API.md](PYTHON_API.md#digital-signatures).
+Signing and stamping both start a signature request (`POST /api/v1/signature-requests` with `kind` `signature` or `stamp`). Stamps need no confirmation, the response is already `done` and the stamped version is the `signed-file` of the created signature (`/api/v1/signatures?filter[document]=...`). Signatures (`/api/v1/signatures`) are only created by the backend and can't be changed. While a request on a document is not finished, no other signature or stamp can be started on it, since finishing creates a new version. A running request of the same user and group is returned instead. From Python (e.g. automated stamping), use the functions in [PYTHON_API.md](PYTHON_API.md#digital-signatures).
+
+##### Stamping documents
+
+Alexandria never stamps on its own, the host decides when. To stamp documents, e.g. all decisions once a process is finished:
+
+1. Choose a mark for documents to be stamped. It only expresses the intent: setting it stamps nothing, and it is not removed after stamping.
+2. Set it as `stampMark` in ember-alexandria (with `enableSignatures`). Its icon turns green once the document is stamped, stamped documents without the mark get a green `stamp` icon.
+3. Stamp the marked documents from your code with `stamp_file` (see [PYTHON_API.md](PYTHON_API.md#stamp_file)), or let users stamp with `POST /api/v1/signature-requests` and `kind` `stamp`.
+4. Allow the action `stamp`, see [Signature permissions](#signature-permissions).
+
+Whether a document is stamped is not a mark, it comes from the signatures: `is-stamped` on the document is true while a stamp is part of the latest version. A new version unrelated to signatures (replace, WebDAV, conversion) contains no stamp, so `is-stamped` becomes false again. Whether the mark can be removed after stamping is up to your permission classes.
 
 ##### Signature permissions
 

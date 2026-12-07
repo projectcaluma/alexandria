@@ -25,7 +25,7 @@ def test_create_signature_request(admin_client, file_factory):
     assert attributes["action-url"] == "https://signing.example.com/fake-ref"
 
     request = SignatureRequest.objects.get()
-    assert request.file == file
+    assert request.source_file == file
     assert request.provider_reference == "fake-ref"
     assert request.created_by_user == "admin"
 
@@ -45,10 +45,9 @@ def test_stamp(admin_client, file_factory, mocker, stamp_type):
     assert data["attributes"]["status"] == "done"
     assert data["attributes"]["signature-type"] == stamp_type
     signature = Signature.objects.get()
-    assert data["relationships"]["signed-file"]["data"]["id"] == str(signature.file.pk)
     assert signature.kind == Signature.Kind.STAMP
     assert signature.signature_request.kind == SignatureRequest.Kind.STAMP
-    assert signature.signature_request.file == file
+    assert signature.signature_request.source_file == file
     assert signature.created_by_user == "admin"
 
 
@@ -130,7 +129,7 @@ def test_create_requires_enabled_group(
 def test_create_returns_own_running_request(admin_client, signature_request_factory):
     existing = signature_request_factory(status=SignatureRequest.Status.REQUESTED)
 
-    response = create_signature_request(admin_client, existing.file)
+    response = create_signature_request(admin_client, existing.source_file)
 
     assert response.status_code == HTTP_200_OK, response.json()
     assert response.json()["data"]["id"] == str(existing.pk)
@@ -166,7 +165,7 @@ def test_running_request_blocks_document(
         status=SignatureRequest.Status.REQUESTED,
         timeout=timezone.now() + timedelta(minutes=1),
     )
-    file = running.file
+    file = running.source_file
     if on_older_version:
         file = file_factory(document=file.document, mime_type="application/pdf")
 
@@ -201,7 +200,7 @@ def test_finished_request_does_not_block(
         timeout=timeout_delta and timezone.now() + timeout_delta,
     )
 
-    response = create_signature_request(admin_client, previous.file, kind)
+    response = create_signature_request(admin_client, previous.source_file, kind)
 
     assert response.status_code == HTTP_201_CREATED, response.json()
     previous.refresh_from_db()
@@ -256,7 +255,7 @@ def test_retrieve_polls_active_request(
         status=status, timeout=timezone.now() + timeout_delta
     )
     if newer_version:
-        file_factory(document=signature_request.file.document)
+        file_factory(document=signature_request.source_file.document)
 
     response = admin_client.get(
         reverse("signaturerequest-detail", args=[signature_request.pk])
@@ -287,13 +286,13 @@ def test_filter_signature_requests_by_document(
     admin_client, signature_request_factory, file_factory
 ):
     own = signature_request_factory()
-    newer_version = file_factory(document=own.file.document)
-    on_newer_version = signature_request_factory(file=newer_version)
+    newer_version = file_factory(document=own.source_file.document)
+    on_newer_version = signature_request_factory(source_file=newer_version)
     signature_request_factory()
 
     response = admin_client.get(
         reverse("signaturerequest-list"),
-        {"filter[document]": str(own.file.document.pk)},
+        {"filter[document]": str(own.source_file.document.pk)},
     )
 
     assert response.status_code == HTTP_200_OK

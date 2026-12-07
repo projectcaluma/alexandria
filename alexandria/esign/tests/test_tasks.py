@@ -92,7 +92,7 @@ def test_final_state_confirmed(mocker, signature_request_factory):
     def confirmed(request):
         # The user confirmed after the timeout, e.g. after closing the browser
         Signature.objects.create(
-            file=request.file,
+            signed_file=request.source_file,
             signature_request=request,
             signature_type=Signature.Type.QUALIFIED,
             signed_at=timezone.now(),

@@ -54,17 +54,25 @@ ACTIVE_SIGNATURE_REQUEST_STATUSES = (
 
 
 class FileRelatedQuerySet(models.QuerySet):
-    """Building blocks for visibilities, both models belong to a `File`."""
+    """Building blocks for visibilities, both models belong to a `File`.
+
+    `file_field` is the relation to that file, set by the subclasses.
+    """
+
+    file_field: str
+
+    def _filter_file(self, lookup, value):
+        return self.filter(**{f"{self.file_field}{lookup}": value})
 
     def for_files(self, files):
         """Limit to `files`, e.g. the files visible to a user."""
-        return self.filter(file__in=files)
+        return self._filter_file("__in", files)
 
     def for_document(self, document):
-        return self.filter(file__document=document)
+        return self._filter_file("__document", document)
 
     def for_documents(self, documents):
-        return self.filter(file__document__in=documents)
+        return self._filter_file("__document__in", documents)
 
     def created_by(self, user, group):
         """Created by `user` acting for `group`.
@@ -75,9 +83,15 @@ class FileRelatedQuerySet(models.QuerySet):
         return self.filter(created_by_user=user, created_by_group=group)
 
 
+class SignatureQuerySet(FileRelatedQuerySet):
+    file_field = "signed_file"
+
+
 class SignatureRequestQuerySet(FileRelatedQuerySet):
+    file_field = "source_file"
+
     def for_file(self, file):
-        return self.filter(file=file)
+        return self._filter_file("", file)
 
     def active(self):
         """Waiting for the provider, including requests past the timeout."""
@@ -119,7 +133,7 @@ class SignatureRequest(UUIDModel):
     Kind = SignatureKind
     Type = SignatureType
 
-    file = models.ForeignKey(
+    source_file = models.ForeignKey(
         File,
         on_delete=models.CASCADE,
         related_name="signature_requests",
@@ -190,7 +204,7 @@ class SignatureRequest(UUIDModel):
         ordering = ["-created_at"]
         constraints = [
             models.UniqueConstraint(
-                fields=["file"],
+                fields=["source_file"],
                 condition=models.Q(status__in=ACTIVE_SIGNATURE_REQUEST_STATUSES),
                 name="unique_active_signature_request_per_file",
                 violation_error_message=_(
@@ -200,7 +214,7 @@ class SignatureRequest(UUIDModel):
         ]
 
     def __str__(self):
-        return f"{self.file_id} ({self.status})"
+        return f"{self.source_file_id} ({self.status})"
 
     @property
     def is_active(self):
@@ -213,11 +227,16 @@ class Signature(UUIDModel):
     Kind = SignatureKind
     Type = SignatureType
 
-    file = models.ForeignKey(
+    signed_file = models.ForeignKey(
         File,
         on_delete=models.CASCADE,
-        related_name="signatures",
-        help_text=_("File containing the signature"),
+        related_name="created_signatures",
+        help_text=_("New file version containing the signature"),
+    )
+    containing_files = models.ManyToManyField(
+        File,
+        related_name="contained_signatures",
+        help_text=_("Files containing this signature"),
     )
     signature_request = models.ForeignKey(
         SignatureRequest,
@@ -241,7 +260,7 @@ class Signature(UUIDModel):
     signed_at = models.DateTimeField(_("Signed at"))
     signature_hash = models.CharField(_("Signature hash"), max_length=255)
 
-    objects = FileRelatedQuerySet.as_manager()
+    objects = SignatureQuerySet.as_manager()
 
     class Meta:
         verbose_name = _("Signature")

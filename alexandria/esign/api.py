@@ -48,7 +48,7 @@ def _cached_originals(document: Document) -> list[File]:
 
     Uses the prefetched `files`, so document lists don't make extra queries
     per document. The result is stored on the document object, `can_sign` and
-    `current_files` both need it. It is not refreshed: load the document
+    `current_signatures` both need it. It is not refreshed: load the document
     again after adding files.
     """
     if not hasattr(document, "_esign_originals"):
@@ -59,41 +59,33 @@ def _cached_originals(document: Document) -> list[File]:
     return document._esign_originals
 
 
-def _cached_current(document: Document) -> list[tuple[File, list[models.Signature]]]:
-    """Return the current versions with the signatures that created them.
+def latest_original(document: Document) -> File | None:
+    """Return the latest original of `document`, from the prefetched `files`.
 
-    Walks back from the newest version until one was not created by signing
-    or stamping. Uses the prefetched `files__signatures`, the result is
-    stored on the document for `current_files` and `current_signatures`.
+    May be outdated, for display only. Check with `is_latest` before signing,
+    it queries the database.
     """
-    if not hasattr(document, "_esign_current"):
-        current = []
-        for file in _cached_originals(document):
-            signatures = list(file.signatures.all())
-            current.append((file, signatures))
-            if not signatures:
-                break
-        document._esign_current = current
-    return document._esign_current
-
-
-def current_files(document: Document) -> list[File]:
-    """Return the versions whose signatures are still part of the latest file.
-
-    Signing and stamping add incremental updates, so the latest version
-    still contains the signatures of the versions below it, as long as every
-    newer version was created by signing or stamping. Any other new version
-    (replace, WebDAV, conversion) is a change unrelated to signatures and
-    invalidates everything before it.
-
-    Uses `files` and `files__signatures` if prefetched.
-    """
-    return [file for file, _signatures in _cached_current(document)]
+    originals = _cached_originals(document)
+    return originals[0] if originals else None
 
 
 def current_signatures(document: Document) -> list[models.Signature]:
-    """Return the signatures still contained in the latest file."""
-    return [s for _file, signatures in _cached_current(document) for s in signatures]
+    """Return the signatures created here that the latest file still contains.
+
+    Signing and stamping add incremental updates and keep the existing
+    signatures, so `store_signed_file` copies them into the new version. Any
+    other new version (replace, WebDAV, conversion) has no recorded
+    signatures, even if the PDF contains some.
+
+    Uses `files` and `files__contained_signatures` if prefetched. Cached on
+    the document and not refreshed, like `_cached_originals`.
+    """
+    if not hasattr(document, "_esign_current_signatures"):
+        latest = latest_original(document)
+        document._esign_current_signatures = (
+            list(latest.contained_signatures.all()) if latest else []
+        )
+    return document._esign_current_signatures
 
 
 def is_latest(file: File) -> bool:
@@ -253,7 +245,7 @@ def start_signature_request(
         # active requests holds while waiting for it. The timeout ends the
         # request if this process dies, the backend sets the actual one.
         signature_request = models.SignatureRequest.objects.create(
-            file=file,
+            source_file=file,
             kind=kind,
             timeout=timezone.now() + START_TIMEOUT,
             created_by_user=user,
@@ -311,7 +303,7 @@ def poll_signature_request(
         if locked is None or not locked.is_active:
             return signature_request
 
-        if not is_latest(locked.file):
+        if not is_latest(locked.source_file):
             # Finishing would undo the changes of the newer version
             locked.status = models.SignatureRequest.Status.OUTDATED
             locked.prepared_content = None
@@ -339,7 +331,7 @@ def stamp_file(
     """Stamp `file`, e.g. by an automated process of the host.
 
     Same rules as stamping through the API, without visibility and permission
-    checks. Returns the new signature, its `file` is the stamped version.
+    checks. Returns the new signature, its `signed_file` is the stamped version.
     """
     signature_request, _created = start_signature_request(
         file, models.SignatureKind.STAMP, user=user, group=group, data=data
@@ -372,6 +364,7 @@ def store_signed_file(
     if not is_latest(original):
         # Would undo the changes of the newer version
         raise OutdatedFileError()
+
     signed_file = create_file(
         document=original.document,
         user=user,
@@ -383,8 +376,8 @@ def store_signed_file(
     )
 
     embedded = pdf.last_signature(content)
-    result = models.Signature.objects.create(
-        file=signed_file,
+    signature = models.Signature.objects.create(
+        signed_file=signed_file,
         signature_request=signature_request,
         # A stamp may technically be a signature, e.g. a qualified seal
         kind=(
@@ -402,8 +395,14 @@ def store_signed_file(
         modified_by_group=group,
     )
 
+    # Copy all signatures which were contained in the previous version
+    # into the new one including the just created signature.
+    signed_file.contained_signatures.add(
+        *original.contained_signatures.all(), signature
+    )
+
     if signature_request:
         signature_request.status = models.SignatureRequest.Status.DONE
         signature_request.prepared_content = None
 
-    return result
+    return signature

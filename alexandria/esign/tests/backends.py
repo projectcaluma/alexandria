@@ -32,7 +32,7 @@ class FakeBackend(SignatureBackend):
         signature_request.signature_type = self.stamp_type
         signature_request.status = SignatureRequest.Status.DONE
         Signature.objects.create(
-            file=signature_request.file,
+            signed_file=signature_request.source_file,
             signature_request=signature_request,
             kind=signature_request.kind,
             signature_type=self.stamp_type,

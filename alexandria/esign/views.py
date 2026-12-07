@@ -43,8 +43,10 @@ class SignatureRequestViewSet(
     permission_classes = (IsAuthenticated,)
     serializer_class = serializers.SignatureRequestSerializer
     queryset = models.SignatureRequest.objects.select_related(
-        "file__document"
-    ).prefetch_related("signatures__file", "file__document__files__signatures")
+        "source_file__document"
+    ).prefetch_related(
+        "signatures", "source_file__document__files__contained_signatures"
+    )
     filterset_class = SignatureRequestFilterSet
 
     def create(self, request, *args, **kwargs):
@@ -78,6 +80,6 @@ class SignatureViewSet(
     permission_classes = (IsAuthenticated,)
     serializer_class = serializers.SignatureSerializer
     queryset = models.Signature.objects.select_related(
-        "file__document", "signature_request"
-    ).prefetch_related("file__document__files__signatures")
+        "signed_file__document", "signature_request"
+    ).prefetch_related("signed_file__document__files__contained_signatures")
     filterset_class = SignatureFilterSet

@@ -59,7 +59,7 @@ Stamps a file right away, e.g. in an automated process.
 
 #### Return
 
-- The created signature, its `file` is the stamped new version.
+- The created signature, its `signed_file` is the stamped new version.
 
 #### Raises
 

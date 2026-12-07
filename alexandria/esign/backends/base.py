@@ -73,7 +73,7 @@ class SignatureBackend(ABC):
 
     @abstractmethod
     def stamp(self, signature_request: "SignatureRequest", data: dict) -> None:
-        """Stamp `signature_request.file`, e.g. with a timestamp or a seal.
+        """Stamp `signature_request.source_file`, e.g. with a timestamp or a seal.
 
         Stamps need no confirmation, so this runs synchronously: set
         `signature_type` and store the stamped file as new version of the
