@@ -118,7 +118,7 @@ Below is the list of configuration options which are available. Minimal example 
 
 #### Authorization configurations (optional)
 
-- `ALEXANDRIA_VISIBILITY_CLASSES`: Comma-separated list of [DGAP](https://github.com/adfinis/django-generic-api-permissions/?tab=readme-ov-file#visibilities) classes that define visibility for all models
+- `ALEXANDRIA_VISIBILITY_CLASSES`: Comma-separated list of [DGAP](https://github.com/adfinis/django-generic-api-permissions/?tab=readme-ov-file#visibilities) classes that define visibility for all models. For signatures see [Digital signatures](#digital-signatures-optional).
 - `ALEXANDRIA_PERMISSION_CLASSES`: Comma-separated list of [DGAP](https://github.com/adfinis/django-generic-api-permissions/?tab=readme-ov-file#permissions) classes that define permissions for all models
 - Data validation configuration
   - `ALEXANDRIA_VALIDATION_CLASSES`: Comma-separated list of [DGAP](https://github.com/adfinis/django-generic-api-permissions/?tab=readme-ov-file#data-validation) classes that define custom validations. A default base class is used for file validation. Extend `AlexandriaValidator` for own validations.
@@ -222,6 +222,142 @@ ALEXANDRIA_MANABI_DAV_URI_SCHEMES = {
 }
 ```
 
+#### Digital signatures (optional)
+
+The `esign` module signs PDFs (e.g. QES via DeepSign) and stamps them (e.g. with a timestamp or a qualified seal, depending on the provider). Signed and stamped PDFs are stored as new version of the document. One signature provider is configured per deployment, the frontend doesn't know which one (enable it in ember-alexandria with `enableSignatures`). Which file types can be signed depends on the provider (`signable_mime_types` of the backend), the included ones sign PDFs.
+
+Setup:
+
+1. Add `alexandria.esign.apps.DefaultConfig` to `INSTALLED_APPS`, run its migrations and include `alexandria.esign.urls` next to `alexandria.core.urls`. Without the module, `can-sign`, `is-signed` and `is-stamped` on documents are always false.
+2. Set `ALEXANDRIA_ESIGN_BACKEND` and the settings of the backend, see below.
+3. Add the visibility classes, see [Signature visibility](#signature-visibility).
+4. Handle the actions `sign` and `stamp` in your permission classes, see [Signature permissions](#signature-permissions).
+5. Run the cleanup task periodically with Celery beat, see [Cleanup of expired requests](#cleanup-of-expired-requests).
+6. Enable `enableSignatures` in ember-alexandria.
+
+- `ALEXANDRIA_ESIGN_BACKEND`: Signature provider. Signing is disabled without one, existing signatures are still shown (default: none, in development `alexandria.esign.backends.local.LocalBackend`)
+  - `alexandria.esign.backends.deepsign_hash_sign.DeepSignHashSignBackend`: DeepSign hash signing, qualified signatures confirmed in the DeepID app, stamps are timestamps, see [DeepSign (hash signing)](#deepsign-hash-signing)
+  - `alexandria.esign.backends.local.LocalBackend`: Development only (requires `DEBUG`). Signs and stamps with a self-signed certificate, without confirmation. Validators report these signatures as untrusted.
+
+Signing and stamping both start a signature request (`POST /api/v1/signature-requests` with `kind` `signature` or `stamp`). Stamps need no confirmation, the response is already `done` and the stamped version is the `signed-file` of the created signature (`/api/v1/signatures?filter[document]=...`). Signatures (`/api/v1/signatures`) are only created by the backend and can't be changed. While a request on a document is not finished, no other signature or stamp can be started on it, since finishing creates a new version. A running request of the same user and group is returned instead. From Python (e.g. automated stamping), use the functions in [PYTHON_API.md](PYTHON_API.md#digital-signatures).
+
+##### Stamping documents
+
+Alexandria never stamps on its own, the host decides when. To stamp documents, e.g. all decisions once a process is finished:
+
+1. Choose a mark for documents to be stamped. It only expresses the intent: setting it stamps nothing, and it is not removed after stamping.
+2. Set it as `stampMark` in ember-alexandria (with `enableSignatures`). Its icon turns green once the document is stamped, stamped documents without the mark get a green `stamp` icon.
+3. Stamp the marked documents from your code with `stamp_file` (see [PYTHON_API.md](PYTHON_API.md#stamp_file)), or let users stamp with `POST /api/v1/signature-requests` and `kind` `stamp`.
+4. Allow the action `stamp`, see [Signature permissions](#signature-permissions).
+
+Whether a document is stamped is not a mark, it comes from the signatures: `is-stamped` on the document is true while a stamp is part of the latest version. A new version unrelated to signatures (replace, WebDAV, conversion) contains no stamp, so `is-stamped` becomes false again. Whether the mark can be removed after stamping is up to your permission classes.
+
+##### Signature permissions
+
+Signing and stamping are checked as object permission on the document with the actions `sign` and `stamp`, for every handler of `Document` in your permission classes. `can-sign` on the document reflects this, so the frontend hides the action. The file must also be visible to the user.
+
+Without permission classes, everyone who sees the file can sign and stamp. With an object permission handler for `Document`, it is called with these actions too, so it has to handle them. A handler that raises for unknown actions breaks `can-sign` on every document. A handler that ignores the action allows signing wherever it allows the request. Example, signing only in certain categories:
+
+```python
+from generic_permissions.permissions import object_permission_for
+
+from alexandria.core.models import Document
+
+
+class MyPermission:
+    @object_permission_for(Document)
+    def has_object_permission_for_document(self, request, document, action, *args, **kwargs):
+        if action == "sign":
+            return document.category.slug in ("decisions", "contracts")
+        if action == "stamp":
+            return request.user.group == "secretariat"
+        ...  # your existing rules for the other actions
+```
+
+##### Signature visibility
+
+Without visibility classes for them, all signatures and signature requests are visible to every user, like any other model. Add these classes to `ALEXANDRIA_VISIBILITY_CLASSES` (development uses both by default):
+
+- `alexandria.esign.visibilities.OwnSignatureRequestsVisibility`: Signature requests are only visible to the user and group that created them. They contain personal data like the registration link of the provider. The same user acting for another group is someone else, e.g. signs with the account of that group.
+- `alexandria.esign.visibilities.SignatureFileVisibility`: Signatures are visible to everyone who sees their file, according to your `File` visibility. The frontend shows the history of a document from these, including whether a signature is still part of the latest version.
+
+To write your own rules instead, use the querysets of the models in your visibility class: `for_files(files)`, `for_documents(documents)` and `created_by(user, group)`, e.g. `queryset.for_files(self.filter_queryset_for_file(File.objects.all(), request))`. `alexandria.esign.visibilities.visible_files(request)` returns the files visible according to the configured `File` visibilities.
+
+##### Cleanup of expired requests
+
+Requests the frontend stopped polling are set to `expired` after their timeout. The Celery task `alexandria.esign.tasks.cleanup_expired_signature_requests` (see [Celery](#celery-optional)) then asks the provider for the final state, so a signature confirmed after the browser was closed is still stored. If the provider is not available, the task retries on its next runs, until the maximum age of the backend after the timeout. Run it periodically with Celery beat, e.g. every 10 minutes. Running Alexandria standalone, the beat schedule is included (`celery -A alexandria beat`, development runs it in the worker), set the interval with `ALEXANDRIA_ESIGN_CLEANUP_INTERVAL_SECONDS` (default: 600, in development 60). Embedding Alexandria, add it to your own beat schedule. Without it, expired requests are never finished. They don't block new requests either way.
+
+##### Signature request states
+
+States of a signature request (`status`) and when they change. A `Signature` itself never changes. The transitions happen in:
+
+- start: `start_signature_request`, called by `POST /api/v1/signature-requests`, `stamp_file` or your own code
+- poll: `poll_signature_request`, called by `GET /api/v1/signature-requests/{id}` (the frontend polls) or your own code
+- cleanup task: `cleanup_expired_signature_requests`, see [Cleanup of expired requests](#cleanup-of-expired-requests)
+
+```mermaid
+stateDiagram-v2
+    direction LR
+
+    state "active, no other signature or stamp can be started on the document" as active {
+        open --> requested: start, provider asked for the signature
+        requested --> requested: poll, not confirmed yet or provider not available
+    }
+
+    state result <<choice>>
+
+    [*] --> open: start
+    open --> done: start, stamp returned
+    open --> failed: start, provider error
+    open --> registration_required: start, signer not registered
+
+    requested --> result: poll, provider answered
+    active --> outdated: poll, document has a newer version
+    active --> expired: timeout passed
+    expired --> expired: cleanup task, provider not available
+    expired --> result: cleanup task, provider answered
+    expired --> timeout: cleanup task, not signed or past the maximum age
+
+    result --> done: signed
+    result --> rejected: signer rejected
+    result --> failed: signature not embeddable
+    result --> outdated: signed, but document has a newer version
+```
+
+- States outside the box don't block the document, `expired` included.
+- `expired` is set once the timeout passed, by the next poll, by a new start on the same file or by the cleanup task. `open` expires too if the process dies while waiting for the provider (after 10 minutes).
+- If the provider is not available, the cleanup task retries on its next runs until the maximum age of the backend, then the request ends with `timeout`. It also ends with `timeout` if the signer didn't confirm, the provider doesn't know the request, signing was disabled or the final check failed unexpectedly.
+- Providers that sign without confirmation can answer during start already, the request then goes from `requested` to the result right away.
+- If signing was disabled, a poll keeps the state, the request continues once a backend is configured again.
+- After `registration_required`, the user registers and starts a new request.
+
+##### Switching the signature provider in development
+
+1. Development uses the local provider by default. For DeepSign, set `ALEXANDRIA_ESIGN_BACKEND=alexandria.esign.backends.deepsign_hash_sign.DeepSignHashSignBackend` in `.env` together with the partner credentials and URLs of the DeepCloud integration environment (`ALEXANDRIA_DEEPSIGN_PARTNER_CLIENT_ID`, `ALEXANDRIA_DEEPSIGN_PARTNER_CLIENT_SECRET`, `ALEXANDRIA_DEEPSIGN_CONNECTION_URL`, `ALEXANDRIA_DEEPSIGN_TOKEN_URL`, `ALEXANDRIA_DEEPSIGN_GATEWAY_URL`, `ALEXANDRIA_DEEPSIGN_SIGN_URL`, `ALEXANDRIA_DEEPSIGN_CALLBACK_URL`). Remove the line to use the local provider again.
+2. Restart the backend: `docker compose up -d alexandria` (or restart your `docker compose run` session)
+3. DeepSign only: connect a service account for your group (dev auth: `dev-group`, or `secondary-group` with the token `secondary-group`), see [DeepSign (hash signing)](#deepsign-hash-signing). The local provider is enabled for every group.
+4. Reload the frontend (`enableSignatures` is enabled in the ember-alexandria dummy app)
+
+Existing signatures and requests stay, they are not tied to the provider.
+
+##### DeepSign (hash signing)
+
+Each group (organisation) connects its own DeepSign service account: `POST /api/v1/deepsign-service-accounts` returns the `connection-url`, DeepSign then sends the credentials to `/api/v1/deepsign/callback`. Connecting replaces the account the group signs with, so allow it only for admins of the group with a permission for `DeepSignServiceAccount` in `ALEXANDRIA_PERMISSION_CLASSES`. Without one, every member of the group can connect it. Both endpoints return 404 unless DeepSign is the configured backend.
+
+- `ALEXANDRIA_ESIGN_ENCRYPTION_KEY`: Fernet key to encrypt the stored DeepSign credentials. Required to connect service accounts, generate with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. Changing it makes stored credentials unreadable.
+- `ALEXANDRIA_DEEPSIGN_PARTNER_CLIENT_ID` / `ALEXANDRIA_DEEPSIGN_PARTNER_CLIENT_SECRET`: Partner credentials issued by DeepCloud
+- `ALEXANDRIA_DEEPSIGN_CONNECTION_URL`: DeepBox third party connection URL, provided by DeepCloud
+- `ALEXANDRIA_DEEPSIGN_CALLBACK_URL`: Public URL of `/api/v1/deepsign/callback`
+- `ALEXANDRIA_DEEPSIGN_CALLBACK_REDIRECT_URL`: Where the browser is redirected to after connecting (default: `/`)
+- `ALEXANDRIA_DEEPSIGN_TOKEN_URL`, `ALEXANDRIA_DEEPSIGN_GATEWAY_URL`, `ALEXANDRIA_DEEPSIGN_SIGN_URL`: DeepSign API URLs, provided by DeepCloud
+- `ALEXANDRIA_DEEPSIGN_JURISDICTION`: `zertes` (default) or `eidas`
+- `ALEXANDRIA_DEEPSIGN_PERSON_REF_FUNCTION`: Function `(user, group) -> str` returning the DeepID person reference of the signer (default: `alexandria-<username>`, for development). DeepSign links the reference to the person's DeepID once registered, so it must be unique per deployment and stage and always belong to the same person, e.g. `ebauso-prod-<stable id of the person>`, not a user id that can be reused after a database reset. Signing fails for users it returns nothing for.
+- `ALEXANDRIA_DEEPSIGN_TIMEOUT_SECONDS`: Time to confirm a signature in the DeepID app (default: `150`)
+- `ALEXANDRIA_DEEPSIGN_FINAL_CHECK_MAX_AGE_SECONDS`: How long the final state of an expired request is retried while DeepSign is not available (default: `3600`). DeepSign doesn't document how long it keeps the state of a hash signing request, requests unknown to DeepSign end right away.
+- `ALEXANDRIA_DEEPSIGN_SIGNATURE_BYTES_RESERVED`: Space reserved in the PDF for the signature (default: `59898`)
+- `ALEXANDRIA_DEEPSIGN_STAMP_DATA_FUNCTION`: Function `(file, user, group) -> {"image": bytes, "text": str}` returning the visible stamp, e.g. the stamp image of the municipality. Without it, stamps are invisible timestamps. Development default: `alexandria.esign.dev.example_stamp_data`
+- `ALEXANDRIA_DEEPSIGN_STAMP_PAGE` / `ALEXANDRIA_DEEPSIGN_STAMP_BOX` / `ALEXANDRIA_DEEPSIGN_STAMP_OPACITY`: Position (page index, `x1,y1,x2,y2` in PDF points from the bottom left corner) and opacity of the visible stamp (default: top right corner of page 1, `0.6`)
+
 #### File content search (optional)
 
 - `ALEXANDRIA_ENABLE_CONTENT_SEARCH`: Set to `True` to enable file content extraction
@@ -256,7 +392,7 @@ For checksums and file content search [celery](https://docs.celeryq.dev) with a 
 
 For development, you can also set the following environemnt variables to help you:
 
-- `ALEXANDRIA_DEV_AUTH_BACKEND`: Set this to "true" to enable a fake auth backend that simulates an authenticated user. Requires `DEBUG` to be set to `True` as well.
+- `ALEXANDRIA_DEV_AUTH_BACKEND`: Set this to "true" to enable a fake auth backend that simulates an authenticated user. Requires `DEBUG` to be set to `True` as well. The user `dev` is in the groups `dev-group` and `secondary-group`. The token selects the active group: `Bearer secondary-group` acts as `secondary-group`, any other token as `dev-group`, e.g. to test signing with two groups.
 - `DEBUG`: Set this to true for debugging during development. Never enable this in production, as it **will** leak sensitive information to the public if you do.
 
 ## Contributing
