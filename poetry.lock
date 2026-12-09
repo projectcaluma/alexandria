@@ -1146,22 +1146,19 @@ drf = ["djangorestframework"]
 
 [[package]]
 name = "django-generic-api-permissions"
-version = "3.0.1"
+version = "3.0.2"
 description = "Generic API permissions and visibilities for Django"
 optional = false
-python-versions = ">=3.12,<4"
+python-versions = "<4,>=3.12"
 groups = ["main"]
 files = [
-    {file = "d06eeda6326a60eead6f7e382f550987c291cfc1.tar.gz", hash = "sha256:d74cc57acf20cbfefc09e92cde9a17be8c1bec16775ac47bdb67b014ddcf8f70"},
+    {file = "django_generic_api_permissions-3.0.2-py3-none-any.whl", hash = "sha256:fb792f56d55678dbf5be101301f5e30c1ac6a42eccc242a7ed1525150f99f6d6"},
+    {file = "django_generic_api_permissions-3.0.2.tar.gz", hash = "sha256:2d8eac016809acf3b29c4faafb693d2d8f6035acd49ce8dfdd837e53ad6c38fb"},
 ]
 
 [package.dependencies]
 django = ">=3.2"
 djangorestframework = ">=3.14,<4.0"
-
-[package.source]
-type = "url"
-url = "https://github.com/velrest/django-generic-api-permissions/archive/d06eeda6326a60eead6f7e382f550987c291cfc1.tar.gz"
 
 [[package]]
 name = "django-localized-fields"
@@ -4751,4 +4748,4 @@ type = ["pytest-mypy (>=1.0.1) ; platform_python_implementation != \"PyPy\""]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.12,<4.0"
-content-hash = "f0b3cd085269adfe0016aa9764382c9681447f5aabec27b0c23712a3478f2eff"
+content-hash = "1e9fd469611870a91ba3a660e9ef5e9d063a57ad939b48cb20b46b8d07ad8a5b"

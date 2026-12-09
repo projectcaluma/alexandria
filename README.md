@@ -238,7 +238,7 @@ Setup:
 - `ALEXANDRIA_ESIGN_BACKEND`: Signature provider. Signing is disabled without one, existing signatures are still shown (default: none, in development `alexandria.esign.backends.local.LocalBackend`)
   - `alexandria.esign.backends.local.LocalBackend`: Development only (requires `DEBUG`). Signs and stamps with a self-signed certificate, without confirmation. Validators report these signatures as untrusted. Stamps are invisible document timestamps.
 
-Signing and stamping both start a signature request (`POST /api/v1/signature-requests` with `kind` `signature` or `stamp`). Stamps need no confirmation, the response is already `done` and the stamped version is the `signed-file` of the created signature (`/api/v1/signatures?filter[document]=...`). Signatures (`/api/v1/signatures`) are only created by the backend and can't be changed. While a request on a document is not finished, no other signature or stamp can be started on it, since finishing creates a new version. A running request of the same user and group is returned instead. From Python (e.g. automated stamping), use the functions in [PYTHON_API.md](PYTHON_API.md#digital-signatures).
+Signing and stamping both start a signature request (`POST /api/v1/signature-requests` with a `source-file` relationship and `kind` set to `signature` or `stamp`). Stamps need no confirmation, so the response already has status `done`. The resulting signature resource (`/api/v1/signatures`, e.g. `?filter[document]=...`) links to the output version through its `signed-file` relationship. Signatures are only created by the backend and can't be changed. While a request on a document is not finished, no other signature or stamp can be started on it, since finishing creates a new version. A running request of the same user and group is returned instead. From Python (e.g. automated stamping), use the functions in [PYTHON_API.md](PYTHON_API.md#digital-signatures).
 
 ##### Stamping documents
 
@@ -278,7 +278,7 @@ class MyPermission:
 Without visibility classes for them, all signatures and signature requests are visible to every user, like any other model. Add these classes to `ALEXANDRIA_VISIBILITY_CLASSES` (development uses both by default):
 
 - `alexandria.esign.visibilities.OwnSignatureRequestsVisibility`: Signature requests are only visible to the user and group that created them. They contain personal data like the registration link of the provider. The same user acting for another group is someone else, e.g. signs with the account of that group.
-- `alexandria.esign.visibilities.SignatureFileVisibility`: Signatures are visible to everyone who sees their file, according to your `File` visibility. The frontend shows the history of a document from these, including whether a signature is still part of the latest version.
+- `alexandria.esign.visibilities.SignatureFileVisibility`: Signatures are visible to everyone who sees the version they created (`signed_file`), according to your `File` visibility. The frontend shows the history of a document from these, including whether a signature is still part of the latest version.
 
 To write your own rules instead, use the querysets of the models in your visibility class: `for_files(files)`, `for_documents(documents)` and `created_by(user, group)`, e.g. `queryset.for_files(self.filter_queryset_for_file(File.objects.all(), request))`. `alexandria.esign.visibilities.visible_files(request)` returns the files visible according to the configured `File` visibilities.
 
@@ -311,6 +311,7 @@ stateDiagram-v2
     open --> registration_required: start, signer not registered
 
     requested --> result: poll, provider answered
+    requested --> failed: poll, unexpected error
     active --> outdated: poll, document has a newer version
     active --> expired: timeout passed
     expired --> expired: cleanup task, provider not available
@@ -327,6 +328,7 @@ stateDiagram-v2
 - `expired` is set once the timeout passed, by the next poll, by a new start on the same file or by the cleanup task. `open` expires too if the process dies while waiting for the provider (after 10 minutes).
 - If the provider is not available, the cleanup task retries on its next runs until the maximum age of the backend, then the request ends with `timeout`. It also ends with `timeout` if the signer didn't confirm, the provider doesn't know the request, signing was disabled or the final check failed unexpectedly.
 - Providers that sign without confirmation can answer during start already, the request then goes from `requested` to the result right away.
+- A poll keeps the state while the provider is not available. Any other error during a poll ends the request with `failed`.
 - If signing was disabled, a poll keeps the state, the request continues once a backend is configured again.
 - After `registration_required`, the user registers and starts a new request.
 
