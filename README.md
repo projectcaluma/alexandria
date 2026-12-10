@@ -265,7 +265,9 @@ from alexandria.core.models import Document
 
 class MyPermission:
     @object_permission_for(Document)
-    def has_object_permission_for_document(self, request, document, action, *args, **kwargs):
+    def has_object_permission_for_document(
+        self, request, document, action, *args, **kwargs
+    ):
         if action == "sign":
             return document.category.slug in ("decisions", "contracts")
         if action == "stamp":
