@@ -20,10 +20,11 @@ packages = [{ include = "alexandria" }]
 python = ">=3.12,<4.0"
 boto3 = "^1.34.157"
 clamdpy = "^0.2.0"
-django = ">=4.2,<5.3"
+django = ">=5.2,<6"
 django-environ = ">=0.9.0,<0.15.0"
 django-filter = ">=22.1,<27.0"
-django-generic-api-permissions = ">=1.0.0,<4"
+# 3.0.2 fixes the visibility of read only relations (esign serializers)
+django-generic-api-permissions = ">=3.0.2,<4"
 # beta version for better dependency version ranges https://github.com/SectorLabs/django-localized-fields/issues/95
 django-localized-fields = "^6.8b5"
 django-storages = { extras = ['s3'], version = "^1.14.2" }
@@ -44,6 +45,7 @@ redis = ">=5.0.8,<9.0.0"
 uuid7 = "^0.1.0"
 pathvalidate = "^3.3.1"
 pypdf = "^6.14.0"
+pyhanko = "^0.38.1"
 
 [tool.poetry.group.dev.dependencies]
 django-extensions = "4.1"
