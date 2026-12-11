@@ -72,7 +72,7 @@ services:
       - "9998:9998"
 
   clamav:
-    image: clamav/clamav:1.5.4@sha256:ebec5bc138401b36ae987caa1a3fa3c3b2a21ed3d51f0bfa5852825e663e67b0
+    image: clamav/clamav:1.5.5@sha256:cc5dfc094ba3afcec914ce00a860e9263d24ac6625131fc69c943cdd2bae5f56
     ports:
       - "3310:3310"
     volumes:
