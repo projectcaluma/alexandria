@@ -262,6 +262,7 @@ def test_document_permission(
     )
 
     assert response.status_code == HTTP_403_FORBIDDEN
-    assert document_attributes(admin_client, file.document)["can-sign"] is (
-        denied != "sign"
-    )
+    # Independent of each other
+    attributes = document_attributes(admin_client, file.document)
+    assert attributes["can-sign"] is (denied != "sign")
+    assert attributes["can-stamp"] is (denied != "stamp")

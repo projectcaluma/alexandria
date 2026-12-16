@@ -28,5 +28,6 @@ def test_documents_without_esign(
         files.json()["included"][0]["attributes"],
     ]:
         assert attributes["can-sign"] is False
+        assert attributes["can-stamp"] is False
         assert attributes["is-signed"] is False
         assert attributes["is-stamped"] is False

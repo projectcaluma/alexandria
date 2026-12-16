@@ -15,7 +15,7 @@ from alexandria.core.models import File
         ("admin", None, False),
     ],
 )
-def test_document_can_sign(
+def test_document_can_sign_and_stamp(
     admin_client,
     admin_user,
     document_factory,
@@ -40,4 +40,6 @@ def test_document_can_sign(
     response = admin_client.get(reverse("document-detail", args=[document.pk]))
 
     assert response.status_code == HTTP_200_OK
-    assert response.json()["data"]["attributes"]["can-sign"] is expected
+    attributes = response.json()["data"]["attributes"]
+    assert attributes["can-sign"] is expected
+    assert attributes["can-stamp"] is expected
