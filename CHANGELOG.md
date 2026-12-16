@@ -1,3 +1,18 @@
+# 12.0.0
+
+### Feature
+
+* **esign:** Add digital signature module ([`d40a3b6`](https://github.com/projectcaluma/alexandria/commit/d40a3b65911d8ff65b8fcb361a225a9a7ccabb4a))
+
+  New optional module `alexandria.esign` to sign and stamp PDFs. To enable it, follow the setup steps in the README under "Digital signatures": install the app, run its migrations, include its urls, configure a backend, add the visibility classes, handle the `sign` and `stamp` actions in your permission classes and run `alexandria.esign.tasks.cleanup_expired_signature_requests` periodically (e.g. every 10 minutes) with Celery beat.
+* **esign:** Add `can-stamp` to documents, checked with the `stamp` action like `can-sign` with `sign` ([`8661407`](https://github.com/projectcaluma/alexandria/commit/8661407f42c09101773c20c0e7665241782641b1))
+* **marks:** Marks can be limited to categories (including their descendants) with a list of category slugs in `metainfo["categories"]` ([`d40a3b6`](https://github.com/projectcaluma/alexandria/commit/d40a3b65911d8ff65b8fcb361a225a9a7ccabb4a))
+
+### Breaking
+
+* Remove support for Django < 5.2. ([`d40a3b6`](https://github.com/projectcaluma/alexandria/commit/d40a3b65911d8ff65b8fcb361a225a9a7ccabb4a))
+* `django-generic-api-permissions` >= 3.0.2 is now required. ([`d40a3b6`](https://github.com/projectcaluma/alexandria/commit/d40a3b65911d8ff65b8fcb361a225a9a7ccabb4a))
+
 # 11.0.1
 
 ### Fix
