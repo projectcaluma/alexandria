@@ -1,8 +1,14 @@
 from os.path import splitext
 
+from django.apps import apps
 from django.conf import settings
 from django.utils.module_loading import import_string
 from pathvalidate import sanitize_filename as pathvalidate_sanitize_filename
+
+
+def esign_installed() -> bool:
+    """Whether the optional `alexandria.esign` app is in `INSTALLED_APPS`."""
+    return apps.is_installed("alexandria.esign")
 
 
 def get_user_and_group_from_request(request):

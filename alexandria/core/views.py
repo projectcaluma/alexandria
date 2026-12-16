@@ -40,7 +40,7 @@ from rest_framework_json_api.views import (
     RelatedMixin,
 )
 
-from alexandria.core.utils import get_user_and_group_from_request
+from alexandria.core.utils import esign_installed, get_user_and_group_from_request
 
 from . import models, serializers
 from .api import copy_document, create_document_file
@@ -121,11 +121,18 @@ class DocumentViewSet(PermissionViewMixin, VisibilityViewMixin, ModelViewSet):
     queryset = models.Document.objects.all()
     filterset_class = DocumentFilterSet
     select_for_includes = {"category": ["category__parent"]}
-    prefetch_for_includes = {
-        "__all__": ["marks", "tags", "files"],
-        "files": ["files__renderings", "files__original"],
-        "category": ["category__children"],
-    }
+
+    @property
+    def prefetch_for_includes(self):
+        prefetch = ["marks", "tags", "files"]
+        if esign_installed():
+            # Current signatures (esign `can_sign`, `is_signed`)
+            prefetch.append("files__contained_signatures")
+        return {
+            "__all__": prefetch,
+            "files": ["files__renderings", "files__original"],
+            "category": ["category__children"],
+        }
 
     def update(self, request, *args, **kwargs):
         document = self.get_object()
@@ -235,10 +242,14 @@ class FileViewSet(
 
     queryset = models.File.objects.all()
     filterset_class = FileFilterSet
-    prefetch_for_includes = {
-        "__all__": ["renderings"],
-        "document": ["document__marks", "document__tags", "document__files"],
-    }
+
+    @property
+    def prefetch_for_includes(self):
+        document = ["document__marks", "document__tags", "document__files"]
+        if esign_installed():
+            # Current signatures (esign `can_sign`, `is_signed`)
+            document.append("document__files__contained_signatures")
+        return {"__all__": ["renderings"], "document": document}
 
     def get_serializer_context(self):
         context = super().get_serializer_context()
