@@ -283,3 +283,73 @@ ALEXANDRIA_ESIGN_BACKEND = env.str(
     "ALEXANDRIA_ESIGN_BACKEND",
     default=default("alexandria.esign.backends.local.LocalBackend", None),
 )
+# DeepBox URL to connect a DeepSign service account
+ALEXANDRIA_DEEPSIGN_CONNECTION_URL = env.str(
+    "ALEXANDRIA_DEEPSIGN_CONNECTION_URL", default=None
+)
+ALEXANDRIA_DEEPSIGN_PARTNER_CLIENT_ID = env.str(
+    "ALEXANDRIA_DEEPSIGN_PARTNER_CLIENT_ID", default=None
+)
+# Public URL of the connection callback endpoint
+ALEXANDRIA_DEEPSIGN_CALLBACK_URL = env.str(
+    "ALEXANDRIA_DEEPSIGN_CALLBACK_URL", default=None
+)
+# Where the browser is redirected to after the callback
+ALEXANDRIA_DEEPSIGN_CALLBACK_REDIRECT_URL = env.str(
+    "ALEXANDRIA_DEEPSIGN_CALLBACK_REDIRECT_URL", default="/"
+)
+ALEXANDRIA_DEEPSIGN_PARTNER_CLIENT_SECRET = env.str(
+    "ALEXANDRIA_DEEPSIGN_PARTNER_CLIENT_SECRET", default=None
+)
+# DeepSign API URLs, provided by DeepCloud
+ALEXANDRIA_DEEPSIGN_TOKEN_URL = env.str("ALEXANDRIA_DEEPSIGN_TOKEN_URL", default=None)
+ALEXANDRIA_DEEPSIGN_GATEWAY_URL = env.str(
+    "ALEXANDRIA_DEEPSIGN_GATEWAY_URL", default=None
+)
+ALEXANDRIA_DEEPSIGN_SIGN_URL = env.str("ALEXANDRIA_DEEPSIGN_SIGN_URL", default=None)
+ALEXANDRIA_DEEPSIGN_JURISDICTION = env.str(
+    "ALEXANDRIA_DEEPSIGN_JURISDICTION", default="zertes"
+)
+# Function `(user, group) -> str` returning the DeepID person reference
+ALEXANDRIA_DEEPSIGN_PERSON_REF_FUNCTION = env.str(
+    "ALEXANDRIA_DEEPSIGN_PERSON_REF_FUNCTION",
+    default="alexandria.esign.backends.deepsign_hash_sign.default_person_ref",
+)
+# The DeepID app discards unconfirmed requests after 2 minutes
+ALEXANDRIA_DEEPSIGN_TIMEOUT_SECONDS = env.int(
+    "ALEXANDRIA_DEEPSIGN_TIMEOUT_SECONDS", default=150
+)
+# How long the final state of an expired request is retried while DeepSign is
+# not available. Our choice, DeepSign does not document how long it keeps the
+# state of a hash signing request (unknown ones return 404 and end right away).
+ALEXANDRIA_DEEPSIGN_FINAL_CHECK_MAX_AGE_SECONDS = env.int(
+    "ALEXANDRIA_DEEPSIGN_FINAL_CHECK_MAX_AGE_SECONDS", default=3600
+)
+ALEXANDRIA_DEEPSIGN_HTTP_TIMEOUT_SECONDS = env.int(
+    "ALEXANDRIA_DEEPSIGN_HTTP_TIMEOUT_SECONDS", default=30
+)
+# Space reserved in the PDF for the CMS signature returned by DeepSign
+ALEXANDRIA_DEEPSIGN_SIGNATURE_BYTES_RESERVED = env.int(
+    "ALEXANDRIA_DEEPSIGN_SIGNATURE_BYTES_RESERVED", default=59898
+)
+# Fernet key to encrypt the DeepSign service account passwords, generate
+# with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`
+ALEXANDRIA_ESIGN_ENCRYPTION_KEY = env.str(
+    "ALEXANDRIA_ESIGN_ENCRYPTION_KEY",
+    default=default("Y6ARqJXoX8dO2RiGFBIWaFLX_UlFzQFCg_fmv1F3_Ww=", None),
+)
+# Visible stamp: page index and box `x1,y1,x2,y2` in PDF points from the
+# bottom left corner (default: top right corner of an A4 page)
+ALEXANDRIA_DEEPSIGN_STAMP_PAGE = env.int("ALEXANDRIA_DEEPSIGN_STAMP_PAGE", default=0)
+ALEXANDRIA_DEEPSIGN_STAMP_BOX = env.list(
+    "ALEXANDRIA_DEEPSIGN_STAMP_BOX", cast=float, default=None
+)
+ALEXANDRIA_DEEPSIGN_STAMP_OPACITY = env.float(
+    "ALEXANDRIA_DEEPSIGN_STAMP_OPACITY", default=0.6
+)
+# Function `(file, user, group) -> {"image": bytes, "text": str}` returning
+# the visible stamp, e.g. the stamp image of the municipality
+ALEXANDRIA_DEEPSIGN_STAMP_DATA_FUNCTION = env.str(
+    "ALEXANDRIA_DEEPSIGN_STAMP_DATA_FUNCTION",
+    default=default("alexandria.esign.dev.example_stamp_data", None),
+)
