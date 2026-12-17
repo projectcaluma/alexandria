@@ -261,6 +261,7 @@ class DocumentSerializer(BaseSerializer):
     )
     content = serializers.FileField(write_only=True, required=True)
     can_sign = serializers.SerializerMethodField()
+    can_stamp = serializers.SerializerMethodField()
     is_signed = serializers.SerializerMethodField()
     is_stamped = serializers.SerializerMethodField()
 
@@ -282,6 +283,15 @@ class DocumentSerializer(BaseSerializer):
         # Cached so the group check only runs once for a list
         cache = self.context.setdefault("esign_enabled_groups", {})
         return can_sign(document, self.context.get("request"), cache)
+
+    def get_can_stamp(self, document):
+        """Whether the user can stamp the latest original file."""
+        if not esign_installed():
+            return False
+        from alexandria.esign.api import can_stamp
+
+        cache = self.context.setdefault("esign_enabled_groups", {})
+        return can_stamp(document, self.context.get("request"), cache)
 
     def _current_signature_kinds(self, document):
         if not esign_installed():
@@ -366,6 +376,7 @@ class DocumentSerializer(BaseSerializer):
             "marks",
             "content",
             "can_sign",
+            "can_stamp",
             "is_signed",
             "is_stamped",
         )

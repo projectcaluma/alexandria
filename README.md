@@ -228,12 +228,12 @@ The `esign` module signs PDFs (e.g. QES) and stamps them (e.g. with a timestamp 
 
 Setup:
 
-1. Add `alexandria.esign.apps.DefaultConfig` to `INSTALLED_APPS`, run its migrations and include `alexandria.esign.urls` next to `alexandria.core.urls`. Without the module, `can-sign`, `is-signed` and `is-stamped` on documents are always false.
+1. Add `alexandria.esign.apps.DefaultConfig` to `INSTALLED_APPS`, run its migrations and include `alexandria.esign.urls` next to `alexandria.core.urls`. Without the module, `can-sign`, `can-stamp`, `is-signed` and `is-stamped` on documents are always false.
 2. Set `ALEXANDRIA_ESIGN_BACKEND` and the settings of the backend, see below.
 3. Add the visibility classes, see [Signature visibility](#signature-visibility).
 4. Handle the actions `sign` and `stamp` in your permission classes, see [Signature permissions](#signature-permissions).
 5. Run the cleanup task periodically with Celery beat, see [Cleanup of expired requests](#cleanup-of-expired-requests).
-6. Enable `enableSignatures` in ember-alexandria.
+6. Enable `enableSignatures` in ember-alexandria. The buttons can be hidden individually with `enableSignButton` and `enableStampButton`.
 
 - `ALEXANDRIA_ESIGN_BACKEND`: Signature provider. Signing is disabled without one, existing signatures are still shown (default: none, in development `alexandria.esign.backends.local.LocalBackend`)
   - `alexandria.esign.backends.local.LocalBackend`: Development only (requires `DEBUG`). Signs and stamps with a self-signed certificate, without confirmation. Validators report these signatures as untrusted. Stamps are invisible document timestamps.
@@ -242,20 +242,20 @@ Signing and stamping both start a signature request (`POST /api/v1/signature-req
 
 ##### Stamping documents
 
-Alexandria never stamps on its own, the host decides when. To stamp documents, e.g. all decisions once a process is finished:
+Alexandria never stamps on its own. Users can stamp with the button in ember-alexandria, for automated stamping the host decides when. To stamp documents, e.g. all decisions once a process is finished:
 
 1. Choose a mark for documents to be stamped. It only expresses the intent: setting it stamps nothing, and it is not removed after stamping.
 2. Set it as `stampMark` in ember-alexandria (with `enableSignatures`). Its icon turns green once the document is stamped, stamped documents without the mark get a green `stamp` icon.
-3. Stamp the marked documents from your code with `stamp_file` (see [PYTHON_API.md](PYTHON_API.md#stamp_file)), or let users stamp with `POST /api/v1/signature-requests` and `kind` `stamp`.
+3. Stamp the marked documents from your code with `stamp_file` (see [PYTHON_API.md](PYTHON_API.md#stamp_file)), or with `POST /api/v1/signature-requests` and `kind` `stamp`.
 4. Allow the action `stamp`, see [Signature permissions](#signature-permissions).
 
 Whether a document is stamped is not a mark, it comes from the signatures: `is-stamped` on the document is true while a stamp is part of the latest version. A new version unrelated to signatures (replace, WebDAV, conversion) contains no stamp, so `is-stamped` becomes false again. Whether the mark can be removed after stamping is up to your permission classes.
 
 ##### Signature permissions
 
-Signing and stamping are checked as object permission on the document with the actions `sign` and `stamp`, for every handler of `Document` in your permission classes. `can-sign` on the document reflects this, so the frontend hides the action. The file must also be visible to the user.
+Signing and stamping are checked as object permission on the document with the actions `sign` and `stamp`, for every handler of `Document` in your permission classes. `can-sign` and `can-stamp` on the document reflect this, so the frontend hides the actions. The file must also be visible to the user.
 
-Without permission classes, everyone who sees the file can sign and stamp. With an object permission handler for `Document`, it is called with these actions too, so it has to handle them. A handler that raises for unknown actions breaks `can-sign` on every document. A handler that ignores the action allows signing wherever it allows the request. Example, signing only in certain categories:
+Without permission classes, everyone who sees the file can sign and stamp. With an object permission handler for `Document`, it is called with these actions too, so it has to handle them. A handler that raises for unknown actions breaks every document response. A handler that ignores the action allows signing wherever it allows the request. Example, signing only in certain categories:
 
 ```python
 from generic_permissions.permissions import object_permission_for

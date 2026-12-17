@@ -15,7 +15,7 @@ from alexandria.core.utils import get_user_and_group_from_request
 from . import models, pdf
 from .backends import get_backend
 from .backends.base import SignatureBackend, SignatureProviderError
-from .permissions import SIGN, has_document_permission
+from .permissions import SIGN, STAMP, has_document_permission
 
 log = logging.getLogger(__name__)
 
@@ -161,6 +161,18 @@ def can_sign(document: Document, request, cache: dict | None = None) -> bool:
     Pass the same `cache` dict for all documents of a request, so the
     backend's group check runs once per group.
     """
+    return _is_allowed(document, request, SIGN, cache)
+
+
+def can_stamp(document: Document, request, cache: dict | None = None) -> bool:
+    """Return whether the user of `request` can stamp the latest file.
+
+    See `can_sign`, both can share the same `cache`.
+    """
+    return _is_allowed(document, request, STAMP, cache)
+
+
+def _is_allowed(document: Document, request, action: str, cache: dict | None) -> bool:
     _user, group = get_user_and_group_from_request(request)
     if not group:
         return False
@@ -174,7 +186,7 @@ def can_sign(document: Document, request, cache: dict | None = None) -> bool:
     if group not in cache:
         cache[group] = backend.is_enabled_for(group)
 
-    return cache[group] and has_document_permission(request, document, SIGN)
+    return cache[group] and has_document_permission(request, document, action)
 
 
 class SignatureInProgressError(APIException):

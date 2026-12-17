@@ -118,6 +118,7 @@
       'data': dict({
         'attributes': dict({
           'can-sign': True,
+          'can-stamp': True,
           'created-at': '2017-05-21T00:00:00Z',
           'created-by-group': 'admin',
           'created-by-user': 'admin',
@@ -587,6 +588,7 @@
       'data': dict({
         'attributes': dict({
           'can-sign': False,
+          'can-stamp': False,
           'created-at': '2017-05-21T00:00:00Z',
           'created-by-group': 'admin',
           'created-by-user': 'admin',
@@ -805,6 +807,7 @@
         dict({
           'attributes': dict({
             'can-sign': False,
+            'can-stamp': False,
             'created-at': '2017-05-21T00:00:00Z',
             'created-by-group': 'admin',
             'created-by-user': 'admin',
@@ -1125,6 +1128,7 @@
         dict({
           'attributes': dict({
             'can-sign': False,
+            'can-stamp': False,
             'created-at': '2017-05-21T00:00:00Z',
             'created-by-group': 'admin',
             'created-by-user': 'admin',
@@ -1185,6 +1189,7 @@
         dict({
           'attributes': dict({
             'can-sign': False,
+            'can-stamp': False,
             'created-at': '2017-05-21T00:00:00Z',
             'created-by-group': 'admin',
             'created-by-user': 'admin',
@@ -1237,6 +1242,7 @@
         dict({
           'attributes': dict({
             'can-sign': False,
+            'can-stamp': False,
             'created-at': '2017-05-21T00:00:00Z',
             'created-by-group': 'admin',
             'created-by-user': 'admin',
@@ -1612,6 +1618,7 @@
         dict({
           'attributes': dict({
             'can-sign': False,
+            'can-stamp': False,
             'created-at': '2017-05-21T00:00:00Z',
             'created-by-group': 'admin',
             'created-by-user': 'admin',
@@ -1668,6 +1675,7 @@
         dict({
           'attributes': dict({
             'can-sign': False,
+            'can-stamp': False,
             'created-at': '2017-05-21T00:00:00Z',
             'created-by-group': 'admin',
             'created-by-user': 'admin',
@@ -1724,6 +1732,7 @@
         dict({
           'attributes': dict({
             'can-sign': False,
+            'can-stamp': False,
             'created-at': '2017-05-21T00:00:00Z',
             'created-by-group': 'admin',
             'created-by-user': 'admin',
@@ -2091,7 +2100,7 @@
     ]),
     'query_count': 33,
     'request': dict({
-      'CONTENT_LENGTH': '805',
+      'CONTENT_LENGTH': '823',
       'CONTENT_TYPE': 'application/vnd.api+json',
       'PATH_INFO': '/api/v1/documents/9dd4e461-268c-8034-f5c8-564e155c67a6',
       'QUERY_STRING': '',
@@ -2102,6 +2111,7 @@
       'data': dict({
         'attributes': dict({
           'can-sign': False,
+          'can-stamp': False,
           'created-at': '2017-05-21T00:00:00Z',
           'created-by-group': 'admin',
           'created-by-user': 'admin',
@@ -2161,6 +2171,7 @@
       'data': dict({
         'attributes': dict({
           'can-sign': False,
+          'can-stamp': False,
           'created-at': '2017-05-21T00:00:00Z',
           'created-by-group': 'admin',
           'created-by-user': 'admin',

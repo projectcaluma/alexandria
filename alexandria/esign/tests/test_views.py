@@ -103,6 +103,7 @@ def test_file_types_of_backend(admin_client, file_factory, mocker):
 
     assert response.status_code == HTTP_201_CREATED, response.json()
     assert document.json()["data"]["attributes"]["can-sign"] is True
+    assert document.json()["data"]["attributes"]["can-stamp"] is True
 
 
 @pytest.mark.django_db
@@ -123,6 +124,7 @@ def test_create_requires_enabled_group(
     assert response.status_code == HTTP_400_BAD_REQUEST
     assert not SignatureRequest.objects.exists()
     assert document.json()["data"]["attributes"]["can-sign"] is False
+    assert document.json()["data"]["attributes"]["can-stamp"] is False
 
 
 @pytest.mark.django_db
