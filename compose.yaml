@@ -29,7 +29,7 @@ services:
       - "8000:8000"
 
   dms:
-    image: ghcr.io/adfinis/document-merge-service:10.0.1@sha256:0f128d74a6ab2501a8ff43dacbb321a2b895d28560a5338b0a9f2c5ca7fcc8b3
+    image: ghcr.io/adfinis/document-merge-service:11.0.0@sha256:6d9d3d8fceac4714696bfa4e081f4882d13e87556094ad4c899235d0c47366b3
     depends_on:
       - db
       - gotenberg
